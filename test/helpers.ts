@@ -30,7 +30,7 @@ export async function browser(app: NestExpressApplication) {
     return {
         cookie: (name: string) => cookies.get(name),
         get: async (path: string) => keep(await agent.get(path).set(visit)),
-        send: async (method: 'post' | 'put', path: string, body: object = {}, referer = path) =>
+        send: async (method: 'post' | 'put' | 'patch' | 'delete', path: string, body: object = {}, referer = path) =>
             keep(await agent[method](path).set(visit).set('Referer', referer).set('X-XSRF-TOKEN', cookies.get('XSRF-TOKEN') ?? '').send(body)),
     };
 }

@@ -12,13 +12,20 @@ export interface Page {
 interface Flashed {
     errors?: Record<string, string>;
     flash?: Record<string, unknown>;
+    status?: string;
 }
 
 declare module 'express-session' {
     interface SessionData {
         inertia?: Flashed;
         userId?: number;
+        version?: number;
         locale?: string;
+        intended?: string;
+        passwordConfirmedAt?: number;
+        twoFactorLogin?: { userId: number; version: number; remember: boolean; expires: number };
+        webauthn?: string;
+        oauth?: { provider: string; state: string; verifier: string; return?: string };
     }
 }
 
@@ -90,7 +97,8 @@ export class InertiaService {
      */
     async redirect(res: Response, url: string): Promise<void> {
         const { session } = res.req;
-        if (session && (session.inertia || session.userId || session.locale)) {
+        // An untouched session is not stored, so anonymous visits leave no rows behind.
+        if (session && Object.keys(session).some((key) => key !== 'cookie')) {
             await new Promise<void>((done, fail) => session.save((error) => (error ? fail(error) : done())));
         }
         // 303 makes the browser follow with GET after PUT, PATCH and DELETE.

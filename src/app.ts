@@ -39,6 +39,15 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
     );
     app.useStaticAssets(resolve('public'), { index: false });
     app.use(cookieParser());
+    // Read the body first: otherwise a slowly sent request acts later on a user loaded long before.
+    app.useBodyParser('json');
+    app.useBodyParser('urlencoded', { extended: true });
+    // The copied views post their forms the Laravel way: POST with the real verb in ?_method.
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+        const verb = req.method === 'POST' ? String(req.query._method ?? '').toUpperCase() : '';
+        if (['PUT', 'PATCH', 'DELETE'].includes(verb)) req.method = verb;
+        next();
+    });
 
     const PgStore = connectPg(session);
     app.use(

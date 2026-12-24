@@ -1,26 +1,11 @@
-export interface SessionUser {
-    id: number;
-    name: string;
-    email: string;
-    emailVerifiedAt: Date | null;
-    password: string | null;
-    isAdmin: boolean;
-    locale: string | null;
-}
+import type { User } from '../generated/prisma/client.js';
 
 export {};
 
 declare global {
     namespace Express {
         interface Request {
-            user?: SessionUser;
+            user?: User;
         }
-    }
-}
-
-declare module 'express-session' {
-    interface SessionData {
-        userId?: number;
-        locale?: string;
     }
 }

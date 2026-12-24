@@ -1,7 +1,15 @@
 import { createHash } from 'node:crypto';
 import { Global, Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
 import { AuthController } from './identity/auth.controller.js';
 import { JobsController } from './jobs/jobs.controller.js';
+import { HaltFilter } from './identity/guards.js';
+import { OAuthController } from './identity/oauth.controller.js';
+import { PasskeyController } from './identity/passkey.controller.js';
+import { PasswordController } from './identity/password.controller.js';
+import { SettingsController } from './identity/settings.controller.js';
+import { TwoFactorController } from './identity/two-factor.controller.js';
+import { HttpMailer, Mailer } from './shared/mailer.js';
 import { CSRF, csrf } from './identity/csrf.js';
 import { InertiaService } from './inertia/inertia.service.js';
 import { readManifest } from './inertia/root.js';
@@ -20,7 +28,7 @@ const inertia = {
 };
 
 @Global()
-@Module({ providers: [PrismaService, inertia], exports: [PrismaService, InertiaService] })
+@Module({ providers: [PrismaService, inertia, { provide: Mailer, useClass: HttpMailer }], exports: [PrismaService, InertiaService, Mailer] })
 export class SharedModule {}
 
 const csrfProvider = {
@@ -29,5 +37,9 @@ const csrfProvider = {
     inject: [InertiaService],
 };
 
-@Module({ imports: [SharedModule], controllers: [PagesController, AuthController, JobsController], providers: [csrfProvider] })
+@Module({
+    imports: [SharedModule],
+    controllers: [PagesController, AuthController, PasswordController, TwoFactorController, PasskeyController, OAuthController, SettingsController, JobsController],
+    providers: [csrfProvider, { provide: APP_FILTER, useClass: HaltFilter }],
+})
 export class AppModule {}
