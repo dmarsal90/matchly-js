@@ -11,8 +11,7 @@ import { groupCounts, places, popularTags, remember, searchIds, visible } from '
 
 /** Signed-in extras; matching and AI arrive in later phases. */
 const viewerState = async (prisma: PrismaService, userId: number) => ({
-    // Hides the questionnaire banner until onboarding exists (phase 3).
-    onboarding_completed: true,
+    onboarding_completed: (await prisma.profile.count({ where: { userId, onboardingCompletedAt: { not: null } } })) > 0,
     search_query: null,
     has_matches: false,
     quick_apply: { ai_available: false, ai_consented: false },

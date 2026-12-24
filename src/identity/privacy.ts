@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import type { PrismaService } from '../shared/prisma.service.js';
+import { profileExport } from '../profile/privacy.js';
 
 export const PURPOSES = ['cv_processing', 'github_import', 'linkedin_import', 'portfolio_import', 'ai_processing', 'email_alerts'] as const;
 export const policyVersion = () => process.env.PRIVACY_POLICY_VERSION || '2026-10';
@@ -14,14 +15,16 @@ export async function grantConsent(prisma: PrismaService, userId: number, purpos
     ]);
 }
 
-// shortcut: nothing reacts to a withdrawal yet; the phases that import or process data must hook in here.
+// Withdrawing a consent removes what was held because of it.
 export async function revokeConsent(prisma: PrismaService, userId: number, purpose: string): Promise<void> {
     await prisma.consent.updateMany({ where: { userId, purpose, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (purpose === 'cv_processing') await prisma.cvDocument.deleteMany({ where: { userId } });
 }
 
 /** Everything held about the person, as a zip. Later phases add their own sections and files. */
 export async function exportData(prisma: PrismaService, userId: number): Promise<Buffer> {
     const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { consents: true, socialAccounts: true, passkeys: true } });
+    const career = await profileExport(prisma, userId);
     const document = {
         generated_at: new Date().toISOString(),
         sections: {
@@ -38,9 +41,10 @@ export async function exportData(prisma: PrismaService, userId: number): Promise
                 passkeys: user.passkeys.map((k) => ({ name: k.name, created_at: k.createdAt, last_used_at: k.lastUsedAt })),
                 linked_accounts: user.socialAccounts.map((a) => ({ provider: a.provider, nickname: a.nickname })),
             },
+            profile: career.section,
         },
     };
-    return Buffer.from(zipSync({ 'data.json': strToU8(JSON.stringify(document, null, 2)) }));
+    return Buffer.from(zipSync({ 'data.json': strToU8(JSON.stringify(document, null, 2)), ...career.files }));
 }
 
 /** Removes the account and everything that hangs from it. */

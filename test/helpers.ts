@@ -30,6 +30,11 @@ export async function browser(app: NestExpressApplication) {
     return {
         cookie: (name: string) => cookies.get(name),
         get: async (path: string) => keep(await agent.get(path).set(visit)),
+        upload: async (path: string, fields: Record<string, string>, content: Buffer, filename: string, headers: Record<string, string> = {}) => {
+            const req = agent.post(path).set({ ...visit, ...headers }).set('Referer', '/profile').set('X-XSRF-TOKEN', cookies.get('XSRF-TOKEN') ?? '');
+            for (const [name, value] of Object.entries(fields)) req.field(name, value);
+            return keep(await req.attach('file', content, filename));
+        },
         send: async (method: 'post' | 'put' | 'patch' | 'delete', path: string, body: object = {}, referer = path) =>
             keep(await agent[method](path).set(visit).set('Referer', referer).set('X-XSRF-TOKEN', cookies.get('XSRF-TOKEN') ?? '').send(body)),
     };
