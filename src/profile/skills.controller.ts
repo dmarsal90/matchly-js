@@ -12,7 +12,10 @@ import { jobOptions } from '../jobs/job-options.js';
 import { resolveLocale, trans } from '../shared/i18n.js';
 import { PrismaService } from '../shared/prisma.service.js';
 import { withUserLock } from '../shared/user-lock.js';
+import { looksPublic } from '../shared/public-url.js';
 import { readFile } from './cv.js';
+import { githubUsername } from './github.js';
+import { startImport } from './imports.js';
 import { type LinkedInArchive, mapExport } from './linkedin.js';
 import { CURRENCIES, LANGUAGE_LEVELS, MAX_CV_KILOBYTES } from './options.js';
 import { detectSkills, normalizeSkill, skillLabel, skillLabels } from './skill-catalog.js';
@@ -158,6 +161,36 @@ export class SkillsController {
         });
         if (!row) return fail('file', 'http-statuses.409');
         return this.inertia.redirect(res, `/profile/imports/${row.id}`);
+    }
+
+    @Post('imports/github')
+    async github(@Body() body: unknown, @Req() req: Request, @Res() res: Response) {
+        const form = reader(body, resolveLocale(req));
+        const input = form.string('username', 255, { required: true });
+        const username = input && githubUsername(input);
+        if (input && !username) form.errors.username = trans(resolveLocale(req), 'skills.github.invalid_username');
+        return this.start(req, res, form, body, 'github', username ?? '', 'skills.github.started');
+    }
+
+    @Post('imports/portfolio')
+    async portfolio(@Body() body: unknown, @Req() req: Request, @Res() res: Response) {
+        const form = reader(body, resolveLocale(req));
+        const url = form.string('url', 255, { required: true });
+        if (url && !(url.toLowerCase().startsWith('https://') && looksPublic(url))) form.fail('url', 'url');
+        return this.start(req, res, form, body, 'portfolio', url ?? '', 'skills.portfolio.started');
+    }
+
+    /** Consent, throttle and the "one at a time" rule shared by the imports read in the background. */
+    private async start(req: Request, res: Response, form: ReturnType<typeof reader>, body: unknown, source: 'github' | 'portfolio', reference: string, message: string) {
+        const userId = req.user!.id;
+        const consent = (body as { consent?: unknown } | undefined)?.consent;
+        if (![true, 1, '1', 'on'].includes(consent as boolean)) form.fail('consent', 'accepted');
+        if (Object.keys(form.errors).length) return invalid(this.inertia, req, res, form.errors);
+        if (await throttled(this.inertia, req, res, `imports|${userId}`, 10, 'import', 3_600_000)) return;
+
+        await grantConsent(this.prisma, userId, `${source}_import`);
+        if (!(await startImport(this.prisma, userId, source, reference))) return invalid(this.inertia, req, res, { import: trans(resolveLocale(req), 'skills.import.in_progress') });
+        return this.inertia.redirectBack(req, res, { flash: toast(req, message, 'info') });
     }
 
     @Get('imports/:import')
