@@ -1,0 +1,22 @@
+{
+  "status": "OK",
+  "data": {
+    "jobs": [
+      {
+        "job_id": "js-1",
+        "job_title": "Senior Laravel Developer - $90k - $110k",
+        "employer_name": "Acme Inc.",
+        "job_apply_link": "https://www.linkedin.com/jobs/view/1",
+        "job_description": "Build APIs with Laravel for our product team. #J-18808-Ljbffr",
+        "job_is_remote": true,
+        "job_city": null,
+        "job_country": "ES",
+        "apply_options": [
+          {"publisher": "LinkedIn", "apply_link": "https://www.linkedin.com/jobs/view/1", "is_direct": false},
+          {"publisher": "InfoJobs", "apply_link": "https://www.infojobs.net/oferta/1", "is_direct": false},
+          {"publisher": "Intranet", "apply_link": "http://127.0.0.1/apply", "is_direct": true}
+        ]
+      }
+    ]
+  }
+}
