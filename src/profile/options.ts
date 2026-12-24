@@ -7,5 +7,5 @@ export const REGIONS = list('EUROPE,EU,EMEA,NORTH_AMERICA,LATAM,AMERICAS,APAC,AS
 export const DEALBREAKERS = list('remote_only,salary_disclosed,salary_floor,employment_type_strict,region_strict');
 export const STEPS = list('role,skills,languages,location,conditions');
 export const MAX_SKILLS = 40;
-export const MAX_CV_KILOBYTES = 10_240;
+export const MAX_CV_KILOBYTES = 2048;
 export const MAX_CVS = 5;

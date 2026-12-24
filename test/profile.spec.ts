@@ -158,11 +158,11 @@ describe('CV', () => {
         expect(await prisma.cvDocument.count({ where: { id: stored.id } })).toBe(1);
     });
 
-    it('rechaza sin consentimiento, con otro contenido o de más de 10 MB', async () => {
+    it('rechaza sin consentimiento, con otro contenido o de más de 2 MB', async () => {
         const { user, web } = await signedIn();
         await upload(web, pdf('x'), 'cv.pdf', '0');
         await upload(web, Buffer.from('hola'), 'cv.pdf');
-        await upload(web, Buffer.concat([pdf('x'), Buffer.alloc(11 * 1024 * 1024)]), 'cv.pdf');
+        await upload(web, Buffer.concat([pdf('x'), Buffer.alloc(2 * 1024 * 1024)]), 'cv.pdf');
         expect((await web.get('/profile')).body.props.errors.file).toBeTruthy();
         expect(await prisma.cvDocument.count({ where: { userId: user.id } })).toBe(0);
     });
