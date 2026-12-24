@@ -21,6 +21,17 @@ En un servidor, define `NODE_ENV=production` al ejecutar (cookies seguras, HSTS,
 
 Correo: sin `RESEND_API_KEY` ni `MAILPIT_URL`, en local los mensajes (con sus enlaces) salen por la consola. `npm run prune` borra las cuentas que nunca verificaron el correo; habrá que programarlo al desplegar.
 
+## Ofertas reales
+
+```bash
+npm run ingest                  # las fuentes activas a las que les toca
+npm run ingest -- remotive      # una fuente concreta, ya
+npm run jobs:close-expired      # cierra las más antiguas que JOBS_MAX_AGE_DAYS
+npm run jobs:check-links        # cierra las que ya no existen en su web
+```
+
+Antes de activar una fuente, revisa sus condiciones en [docs/job-source-terms.md](docs/job-source-terms.md). Las empresas cuyos portales se leen están en la tabla `ats_companies`.
+
 ## Comprobaciones
 
 ```bash

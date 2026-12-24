@@ -62,8 +62,11 @@ model Source {
   lastSucceededAt     DateTime? @map("last_succeeded_at") @db.Timestamptz
   consecutiveFailures Int       @default(0) @map("consecutive_failures")
   lastError           String?   @map("last_error")
+  // Set while a run is under way, so two cannot close each other's postings.
+  lockedUntil         DateTime? @map("locked_until") @db.Timestamptz
 
   jobs JobListing[]
+  runs IngestionRun[]
 
   @@map("sources")
 }
@@ -135,6 +138,45 @@ model JobListing {
   @@index([allowedRegions], type: Gin)
   @@index([searchVector], type: Gin, map: "job_listings_search_vector_gin")
   @@map("job_listings")
+}
+
+/// An employer whose public board is read.
+model AtsCompany {
+  id            Int       @id @default(autoincrement())
+  platform      String    @db.VarChar(32)
+  identifier    String    @db.VarChar(120)
+  name          String
+  websiteUrl    String?   @map("website_url")
+  enabled       Boolean   @default(true)
+  lastJobCount  Int       @default(0) @map("last_job_count")
+  lastFetchedAt DateTime? @map("last_fetched_at") @db.Timestamptz
+  lastError     String?   @map("last_error")
+
+  @@unique([platform, identifier])
+  @@map("ats_companies")
+}
+
+model IngestionRun {
+  id          Int       @id @default(autoincrement())
+  sourceId    Int       @map("source_id")
+  source      Source    @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  status      String    @db.VarChar(16)
+  fetched     Int       @default(0)
+  created     Int       @default(0)
+  updated     Int       @default(0)
+  unchanged   Int       @default(0)
+  skipped     Int       @default(0)
+  duplicates  Int       @default(0)
+  flagged     Int       @default(0)
+  closed      Int       @default(0)
+  failures    String[]  @default([])
+  skipReasons Json?     @map("skip_reasons")
+  error       String?
+  startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz
+  finishedAt  DateTime? @map("finished_at") @db.Timestamptz
+
+  @@index([sourceId, startedAt])
+  @@map("ingestion_runs")
 }
 
 model JobApplyOption {

@@ -18,14 +18,17 @@
     "connect-pg-simple": "^10.0.0",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.10",
+    "entities": "^9.0.0",
     "express": "^5.3.0",
     "express-session": "^1.19.0",
+    "fast-xml-parser": "^5.12.2",
     "fflate": "^0.8.4",
     "helmet": "^9.0.0",
     "otplib": "^13.6.0",
     "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "sanitize-html": "^2.19.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -43,6 +46,7 @@
     "@types/express-session": "^1.19.0",
     "@types/node": "^22.20.8",
     "@types/qrcode": "^1.5.6",
+    "@types/sanitize-html": "^2.16.2",
     "@types/supertest": "^7.2.1",
     "@vitejs/plugin-vue": "^6.1.2",
     "@vueuse/core": "^15.1.0",
@@ -78,6 +82,9 @@
     "build": "prisma generate && tsc -p tsconfig.server.json && vite build",
     "start": "node dist/main.js",
     "postinstall": "prisma generate",
-    "prune": "tsx prisma/prune.ts"
+    "prune": "tsx prisma/prune.ts",
+    "ingest": "tsx src/ingest/cli.ts ingest",
+    "jobs:close-expired": "tsx src/ingest/cli.ts close-expired",
+    "jobs:check-links": "tsx src/ingest/cli.ts check-links"
   }
 }

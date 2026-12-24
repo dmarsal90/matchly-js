@@ -1,0 +1,15 @@
+{
+  "jobs_results": [
+    {
+      "title": "Backend Developer",
+      "company_name": "Globex",
+      "location": "Valencia, Spain",
+      "via": "InfoJobs",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=backend",
+      "detected_extensions": {"posted_at": "4 days ago", "salary": "30K–40K a year", "schedule_type": "Full-time"},
+      "description": "PHP and PostgreSQL.",
+      "apply_options": [{"title": "InfoJobs", "link": "https://www.infojobs.net/oferta/2"}],
+      "job_id": "eyJqb2JfdGl0bGUiOiJCYWNrZW5kIn0="
+    }
+  ]
+}
