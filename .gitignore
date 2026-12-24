@@ -8,3 +8,4 @@ src/generated/
 .superpowers/
 test-results/
 playwright-report/
+test-results-shots/

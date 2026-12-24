@@ -33,12 +33,16 @@ export class InertiaService {
 
     constructor(private readonly options: InertiaOptions) {}
 
+    get version(): string {
+        return this.options.version();
+    }
+
     share(share: Share): void {
         this.shares.push(share);
     }
 
     async render(req: Request, res: Response, component: string, props: Record<string, unknown>): Promise<void> {
-        const version = this.options.version();
+        const version = this.version;
         const isVisit = req.get('X-Inertia') === 'true';
         res.vary('X-Inertia');
 

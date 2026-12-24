@@ -1,0 +1,274 @@
+@import '@fontsource/instrument-sans/400.css';
+@import '@fontsource/instrument-sans/500.css';
+@import '@fontsource/instrument-sans/600.css';
+@import 'tailwindcss';
+
+@import 'tw-animate-css';
+
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-sans:
+        Instrument Sans, ui-sans-serif, system-ui, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+
+    --radius-lg: var(--radius);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-sm: calc(var(--radius) - 4px);
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+
+    --color-highlight: var(--highlight);
+    --color-brand: var(--brand);
+    --color-paper: var(--paper);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+
+    --color-sidebar: var(--sidebar-background);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/*
+  The default border color has changed to `currentColor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-gray-200, currentColor);
+    }
+}
+
+@layer utilities {
+    body,
+    html {
+        --font-sans:
+            'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
+            'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+            'Noto Color Emoji';
+    }
+}
+
+:root {
+    /* Spruce and saffron on a cool, slightly green paper: the lens of the logo is the only warm colour. */
+    --background: #f7f8f5;
+    --foreground: #24332d;
+    --card: hsl(0 0% 100%);
+    --card-foreground: #24332d;
+    --popover: hsl(0 0% 100%);
+    --popover-foreground: hsl(168 35% 8%);
+    --primary: #292d32;
+    --primary-foreground: #ffffff;
+    --secondary: #e8f1ec;
+    --secondary-foreground: #24332d;
+    --muted: #f0f3ef;
+    --muted-foreground: #55615a;
+    --accent: #e8f1ec;
+    --accent-foreground: #24332d;
+    --highlight: #f47761;
+    --brand: #292d32;
+    --paper: #f7f8f5;
+    /* red-700: 4.5:1 or more as text on white and behind white text (WCAG AA). */
+    --destructive: hsl(0 73.7% 41.8%);
+    --destructive-foreground: hsl(0 0% 98%);
+    --border: #e2e8e3;
+    --input: #c7d1ca;
+    --ring: #292d32;
+    --chart-1: hsl(158 55% 26%);
+    --chart-2: hsl(37 90% 50%);
+    --chart-3: hsl(200 45% 38%);
+    --chart-4: hsl(12 65% 52%);
+    --chart-5: hsl(280 28% 48%);
+    --radius: 0.625rem;
+    --sidebar-background: #f0f3ef;
+    --sidebar-foreground: #24332d;
+    --sidebar-primary: #292d32;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #e8f1ec;
+    --sidebar-accent-foreground: #292d32;
+    --sidebar-border: #e2e8e3;
+    --sidebar-ring: #356c59;
+    --sidebar: #f0f3ef;
+    --success: #27734d;
+    --warning: #9a5b00;
+    --info: #28678a;
+    --surface-elevated: #ffffff;
+    --shadow-soft: 0 1px 2px rgb(36 51 45 / 5%), 0 4px 12px rgb(36 51 45 / 3%);
+    --space-page: clamp(1rem, 3vw, 2rem);
+}
+
+.dark {
+    --background: #111a17;
+    --foreground: #f1f5f1;
+    --card: #192620;
+    --card-foreground: hsl(160 20% 96%);
+    --popover: hsl(170 24% 9%);
+    --popover-foreground: hsl(160 20% 96%);
+    --primary: #f47761;
+    --primary-foreground: #292d32;
+    --secondary: #22332b;
+    --secondary-foreground: #f1f5f1;
+    --muted: #22332b;
+    --muted-foreground: #b0bfb5;
+    --accent: #22332b;
+    --accent-foreground: #f1f5f1;
+    --highlight: #f47761;
+    --brand: #292d32;
+    --paper: #111a17;
+    --destructive: hsl(0 84% 60%);
+    --destructive-foreground: hsl(0 0% 98%);
+    --border: #35473d;
+    --input: #46594f;
+    --ring: #f47761;
+    --chart-1: hsl(168 55% 55%);
+    --chart-2: hsl(37 90% 56%);
+    --chart-3: hsl(200 60% 60%);
+    --chart-4: hsl(12 75% 62%);
+    --chart-5: hsl(280 40% 68%);
+    --sidebar-background: #192620;
+    --sidebar-foreground: #f1f5f1;
+    --sidebar-primary: #f47761;
+    --sidebar-primary-foreground: #292d32;
+    --sidebar-accent: #22332b;
+    --sidebar-accent-foreground: #f1f5f1;
+    --sidebar-border: #35473d;
+    --sidebar-ring: #f47761;
+    --sidebar: #192620;
+    --success: #78c99b;
+    --warning: #f0b454;
+    --info: #80c3e4;
+    --surface-elevated: #22332b;
+    --shadow-soft: 0 1px 2px rgb(0 0 0 / 18%), 0 8px 20px rgb(0 0 0 / 12%);
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+    body {
+        @apply bg-background text-foreground antialiased;
+        font-size: 0.9375rem;
+        line-height: 1.55;
+    }
+    h1,
+    h2,
+    h3 {
+        letter-spacing: -0.015em;
+        text-wrap: balance;
+    }
+    html {
+        scroll-behavior: smooth;
+    }
+    :focus-visible {
+        outline-offset: 2px;
+        outline: 2px solid var(--ring);
+    }
+    button,
+    [role='button'],
+    a {
+        -webkit-tap-highlight-color: transparent;
+    }
+    input::placeholder,
+    textarea::placeholder {
+        color: var(--muted-foreground);
+        opacity: 0.78;
+    }
+    ::selection {
+        background: color-mix(in oklab, var(--highlight) 38%, transparent);
+    }
+}
+
+@layer components {
+    .surface-card {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--card);
+        box-shadow: var(--shadow-soft);
+    }
+}
+
+/* Third-party job descriptions (sanitized HTML): readable defaults without a typography plugin. */
+@layer components {
+    .job-description :where(p, ul, ol, blockquote, pre, table) {
+        margin-block: 0.75em;
+    }
+    .job-description :where(h3, h4, h5) {
+        margin-block: 1.25em 0.5em;
+        font-weight: 600;
+    }
+    .job-description :where(ul) {
+        list-style: disc;
+        padding-inline-start: 1.25em;
+    }
+    .job-description :where(ol) {
+        list-style: decimal;
+        padding-inline-start: 1.25em;
+    }
+    .job-description :where(a) {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+    .job-description :where(pre, code) {
+        font-family: var(--font-mono, monospace);
+        font-size: 0.875em;
+    }
+    .job-description :where(pre) {
+        overflow-x: auto;
+    }
+}
+
+/* WCAG 2.3.3: honour the system "reduce motion" setting. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+}

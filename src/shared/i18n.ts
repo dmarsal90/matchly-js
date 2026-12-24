@@ -1,0 +1,25 @@
+import type { Request } from 'express';
+import { readFileSync } from 'node:fs';
+
+export const locales = ['es', 'en', 'fr', 'de', 'it', 'pt'] as const;
+export type Locale = (typeof locales)[number];
+
+const isLocale = (value: unknown): value is Locale => locales.includes(value as Locale);
+
+const messages = Object.fromEntries(
+    locales.map((locale) => [locale, JSON.parse(readFileSync(`lang/php_${locale}.json`, 'utf8')) as Record<string, string>]),
+) as Record<Locale, Record<string, string>>;
+
+export function trans(locale: Locale, key: string, params: Record<string, string | number> = {}): string {
+    let text = messages[locale][key] ?? messages.en[key] ?? key;
+    for (const [name, value] of Object.entries(params)) text = text.replaceAll(`:${name}`, String(value));
+    return text;
+}
+
+export function resolveLocale(req: Request): Locale {
+    const preferred = req.acceptsLanguages(...locales);
+    const candidates = [req.user?.locale, req.session?.locale, preferred];
+    return candidates.find(isLocale) ?? (isLocale(process.env.APP_LOCALE) ? process.env.APP_LOCALE : 'es');
+}
+
+export { isLocale };

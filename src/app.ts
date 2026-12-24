@@ -1,0 +1,52 @@
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import connectPg from 'connect-pg-simple';
+import cookieParser from 'cookie-parser';
+import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
+import type { NextFunction, Request, Response } from 'express';
+import session from 'express-session';
+import helmet from 'helmet';
+import { AppModule } from './app.module.js';
+import type { Env } from './config/env.js';
+
+export async function createApp(env: Env): Promise<NestExpressApplication> {
+    const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] });
+    app.enableShutdownHooks();
+    // One proxy in front (the hosting's), needed for secure cookies and the client address.
+    if (env.production) app.set('trust proxy', 1);
+
+    app.use((_req: Request, res: Response, next: NextFunction) => {
+        res.locals.nonce = randomBytes(16).toString('base64');
+        next();
+    });
+    app.use(
+        helmet({
+            contentSecurityPolicy: {
+                directives: {
+                    scriptSrc: ["'self'", (_req, res) => `'nonce-${(res as Response).locals.nonce}'`],
+                    styleSrc: ["'self'", "'unsafe-inline'"],
+                    imgSrc: ["'self'", 'data:', 'https:'],
+                    upgradeInsecureRequests: env.production ? [] : null,
+                },
+            },
+            strictTransportSecurity: env.production,
+        }),
+    );
+    app.useStaticAssets(resolve('public'), { index: false });
+    app.use(cookieParser());
+
+    const PgStore = connectPg(session);
+    app.use(
+        session({
+            name: 'matchly_session',
+            secret: env.appKey,
+            resave: false,
+            saveUninitialized: false,
+            rolling: true,
+            store: new PgStore({ conString: env.databaseUrl }),
+            cookie: { httpOnly: true, sameSite: 'lax', secure: env.production, maxAge: 120 * 60 * 1000 },
+        }),
+    );
+    return app;
+}
