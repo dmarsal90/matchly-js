@@ -20,17 +20,36 @@ const source = await prisma.source.upsert({
     create: { key: 'demo', name: 'Datos de ejemplo', homepageUrl: 'https://example.com' },
 });
 
-// Invented listings so the list and its pages can be tried before ingestion exists (phase 2).
+// Invented listings so the list, the filters and the detail can be tried without real sources.
 if ((await prisma.jobListing.count({ where: { sourceId: source.id } })) === 0) {
+    const roles = [
+        ['backend', 'software_development', ['node', 'postgresql']],
+        ['frontend', 'software_development', ['vue', 'typescript']],
+        ['data_analyst', 'data', ['sql', 'python']],
+    ] as const;
     await prisma.jobListing.createMany({
-        data: Array.from({ length: 45 }, (_, i) => ({
-            sourceId: source.id,
-            title: `Oferta de ejemplo ${i + 1}`,
-            company: 'Empresa ficticia',
-            location: 'Remoto',
-            applyUrl: 'https://example.com',
-            sortAt: new Date(Date.now() - i * 3_600_000),
-        })),
+        data: Array.from({ length: 45 }, (_, i) => {
+            const [role, category, tags] = roles[i % roles.length];
+            const salary = i % 2 === 0 ? 30_000 + i * 1000 : null;
+            return {
+                sourceId: source.id,
+                externalId: `demo-${i + 1}`,
+                title: `Oferta de ejemplo ${i + 1}`,
+                company: 'Empresa ficticia',
+                description: '<p>Oferta inventada para probar la aplicación.</p>',
+                location: 'Remoto',
+                applyUrl: 'https://example.com',
+                role,
+                category,
+                tags: [...tags],
+                seniority: 'mid',
+                salaryMin: salary,
+                salaryCurrency: salary ? 'EUR' : null,
+                salaryPeriod: salary ? 'year' : null,
+                salaryAnnualMin: salary,
+                sortAt: new Date(Date.now() - i * 3_600_000),
+            };
+        }),
     });
 }
 

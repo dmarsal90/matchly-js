@@ -2,7 +2,7 @@
 
 [Matchly](https://github.com/dmarsal90/Matchly) con el backend en NestJS y las mismas pantallas en Vue, para poder alojarlo sin un servidor PHP.
 
-**Estado: fase 1.** Funcionan la portada, las páginas legales, el idioma, las cuentas (registro, verificación, recuperar contraseña, doble factor, llaves de acceso, Google y GitHub), los ajustes de cuenta, seguridad, privacidad y apariencia, y un listado paginado con datos de ejemplo. El resto de pantallas todavía no tiene backend y sus enlaces dan error. No está listo para producción.
+**Estado: fase 1.** Funcionan la portada, las páginas legales, el idioma, las cuentas (registro, verificación, recuperar contraseña, doble factor, llaves de acceso, Google y GitHub), los ajustes de cuenta, seguridad, privacidad y apariencia, y las ofertas (búsqueda, filtros, detalle y sitemap) con datos de ejemplo. El resto de pantallas todavía no tiene backend y sus enlaces dan error. No está listo para producción.
 
 ## Arrancar
 
