@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { InertiaService } from '../inertia/inertia.service.js';
 import { resolveLocale, trans } from '../shared/i18n.js';
+import { wantsJson } from './guards.js';
 
 const COOKIE = 'XSRF-TOKEN';
 export const CSRF = Symbol('CSRF');
@@ -43,6 +44,10 @@ export function csrf(key: string, secure: boolean, inertia: InertiaService) {
         if (!writes) return next();
         if (current && req.get('X-XSRF-TOKEN') === cookie) return next();
 
+        if (wantsJson(req)) {
+            res.status(419).json({ message: trans(resolveLocale(req), 'http-statuses.419') });
+            return;
+        }
         inertia.redirectBack(req, res, { flash: { toast: { type: 'error', message: trans(resolveLocale(req), 'http-statuses.419') } } }).catch(next);
     };
 

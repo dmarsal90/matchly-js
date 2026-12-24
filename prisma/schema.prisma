@@ -31,6 +31,20 @@ model User {
   lastActiveAt    DateTime? @map("last_active_at") @db.Timestamptz
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  // A new address waits here until its owner opens the link sent to it.
+  pendingEmail    String?   @map("pending_email")
+  // Sessions carry this number; raising it ends them all, even one saved again by a request in flight.
+  sessionVersion  Int       @default(0) @map("session_version")
+
+  // Secrets are stored encrypted (see identity/crypto.ts).
+  twoFactorSecret        String?   @map("two_factor_secret")
+  twoFactorRecoveryCodes String?   @map("two_factor_recovery_codes")
+  twoFactorConfirmedAt   DateTime? @map("two_factor_confirmed_at") @db.Timestamptz
+  twoFactorLastStep      Int?      @map("two_factor_last_step")
+
+  passkeys       Passkey[]
+  socialAccounts SocialAccount[]
+  consents       Consent[]
 
   @@map("users")
 }
@@ -60,4 +74,58 @@ model JobListing {
 
   @@index([status, sortAt])
   @@map("job_listings")
+}
+
+model Passkey {
+  id           Int       @id @default(autoincrement())
+  userId       Int       @map("user_id")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  credentialId String    @unique @map("credential_id")
+  publicKey    Bytes     @map("public_key")
+  counter      BigInt    @default(0)
+  transports   String[]
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId])
+  @@map("passkeys")
+}
+
+model SocialAccount {
+  id             Int       @id @default(autoincrement())
+  userId         Int       @map("user_id")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider       String    @db.VarChar(32)
+  providerUserId String    @map("provider_user_id")
+  nickname       String?
+  token          String?
+  refreshToken   String?   @map("refresh_token")
+  tokenExpiresAt DateTime? @map("token_expires_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([provider, providerUserId])
+  @@unique([userId, provider])
+  @@map("social_accounts")
+}
+
+model Consent {
+  id            Int       @id @default(autoincrement())
+  userId        Int       @map("user_id")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose       String    @db.VarChar(40)
+  policyVersion String    @map("policy_version") @db.VarChar(20)
+  grantedAt     DateTime  @map("granted_at") @db.Timestamptz
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz
+
+  @@index([userId, purpose, revokedAt])
+  @@map("consents")
+}
+
+model PasswordResetToken {
+  email     String   @id
+  token     String
+  createdAt DateTime @map("created_at") @db.Timestamptz
+
+  @@map("password_reset_tokens")
 }
