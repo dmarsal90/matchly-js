@@ -1,0 +1,10 @@
+node_modules/
+dist/
+public/build/
+.env
+.env.*
+!.env.example
+src/generated/
+.superpowers/
+test-results/
+playwright-report/
