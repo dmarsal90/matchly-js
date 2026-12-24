@@ -89,7 +89,7 @@ export function seniorityFrom(label: string | null | undefined): string | null {
 }
 
 export function clean(value: string | null | undefined): string | null {
-    return decodeHTML((value ?? '').replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim() || null;
+    return decodeHTML((value ?? '').replace(/<[^<>]*>/g, '')).replace(/\s+/g, ' ').trim() || null;
 }
 
 export function tags(values: string[], limit = 20): string[] {

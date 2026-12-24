@@ -99,6 +99,30 @@ describe('ingesta', () => {
         expect((await job('1')).status).toBe('open');
     });
 
+    it('no deja dos ejecuciones de la misma fuente a la vez', async () => {
+        let release!: () => void;
+        const gate = new Promise<void>((done) => (release = done));
+        const slow = fake('uno', () => [], { async *fetch() { await gate; yield { id: '1', data: { id: '1', title: 'Uno' } }; } });
+        const first = ingest(prisma, slow);
+        await new Promise((done) => setTimeout(done, 100));
+        expect(await ingest(prisma, slow)).toBeNull();
+        release();
+        expect(await first).toMatchObject({ created: 1 });
+        expect(await ingest(prisma, slow)).toMatchObject({ unchanged: 1 });
+    });
+
+    it('una fila que no se puede guardar no tumba la fuente ni cierra nada', async () => {
+        await ingest(prisma, fake('uno', () => [{ id: '1', title: 'Uno' }]));
+        const bad = fake('uno', () => [{ id: '2', title: 'Dos' }, { id: '3', title: 'Tres' }], {
+            normalize: (data) => ({ title: (data as Item).title, company: 'A', description: '', applyUrl: 'https://a.example.com/x', locationText: 'Remote', employmentType: (data as Item).id === '2' ? 'x'.repeat(99) : null }),
+        });
+        const report = await ingest(prisma, bad);
+        expect(report).toMatchObject({ created: 1, closed: 0 });
+        expect(report!.failures).toHaveLength(1);
+        expect((await job('1')).status).toBe('open');
+        expect(await job('3')).toBeTruthy();
+    });
+
     it('apunta el fallo y espera cada vez más', async () => {
         const broken = fake('uno', () => [], { fetch: () => { throw new Error('caída'); } });
         await expect(ingest(prisma, broken)).rejects.toThrow('caída');
@@ -116,8 +140,17 @@ describe('ingesta', () => {
         await ingest(prisma, fake('uno', () => [{ id: '1', title: 'Uno' }, { id: '2', title: 'Dos' }, { id: '3', title: 'Tres' }]));
         await prisma.jobListing.update({ where: { id: (await job('1')).id }, data: { sortAt: new Date(Date.now() - 90 * 86_400_000) } });
         expect(await closeExpired(prisma)).toBe(1);
-        expect(await checkLinks(prisma, 200, async (url) => url.endsWith('/2'))).toEqual({ checked: 2, closed: 1 });
+        expect(await checkLinks(prisma, 200, async (url) => url.endsWith('/2'), async () => {})).toEqual({ checked: 2, closed: 1 });
         expect((await job('2')).closeReason).toBe('link_dead');
         expect((await job('3')).linkCheckedAt).not.toBeNull();
+    });
+
+    it('comprueba todos los enlaces de un mismo sitio, a su ritmo', async () => {
+        const items = Array.from({ length: 35 }, (_, i) => ({ id: String(i), title: `T${i}`, url: `https://same.example.com/${i}` }));
+        await ingest(prisma, fake('uno', () => items));
+        let waits = 0;
+        expect(await checkLinks(prisma, undefined, async () => false, async () => { waits++; })).toEqual({ checked: 35, closed: 0 });
+        expect(waits).toBe(34);
+        expect(await prisma.jobListing.count({ where: { linkCheckedAt: null } })).toBe(0);
     });
 });

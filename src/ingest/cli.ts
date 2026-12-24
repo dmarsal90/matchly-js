@@ -23,7 +23,9 @@ try {
                     const missing = (source.needs ?? []).filter((name) => !process.env[name]);
                     const reason = missing.length ? `needs ${missing.join(', ')}` : await waiting(prisma, source, args.includes('--force') || named.length > 0);
                     if (reason) return console.log(`${source.key}: ${reason}`);
-                    const { failures, ...report } = await ingest(prisma, source);
+                    const done = await ingest(prisma, source);
+                    if (!done) return console.log(`${source.key}: already running`);
+                    const { failures, ...report } = done;
                     console.log(`${source.key}: ${Object.entries(report).map(([k, v]) => `${k} ${v}`).join(', ')}`);
                     for (const failure of failures) console.log(`${source.key}: ${failure}`);
                 } catch (error) {

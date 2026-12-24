@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { classify, extractRegions } from '../src/ingest/classify.js';
-import { salaryFrom } from '../src/ingest/draft.js';
+import { clean, salaryFrom } from '../src/ingest/draft.js';
 import { Http } from '../src/ingest/http.js';
 import { isDead } from '../src/ingest/link-check.js';
 import { toJob } from '../src/ingest/pipeline.js';
@@ -87,6 +87,46 @@ describe('fuentes', () => {
         expect(on({})).not.toContain('adzuna');
         expect(on({ JOBS_REMOTIVE_ENABLED: 'false' })).not.toContain('remotive');
         expect(on({ JSEARCH_API_KEY: 'k' })).toEqual(expect.arrayContaining(['jsearch', 'linkedin', 'googlejobs', 'bingjobs']));
+    });
+
+    const plain = (draft: object) =>
+        ({ normalize: () => ({ title: 'T', company: 'C', description: '', applyUrl: 'https://a.test/1', ...draft }) }) as unknown as Source;
+    const read = (draft: object) => toJob(plain(draft), { id: '1', data: {} }, new Date(0));
+
+    it('un texto enorme no bloquea la ejecución', () => {
+        const started = Date.now();
+        for (const huge of [`a${' '.repeat(400_000)}b`, '('.repeat(400_000), '<'.repeat(400_000)]) {
+            read({ title: huge, description: huge, locationText: huge, salaryText: huge, company: huge });
+        }
+        clean('<'.repeat(400_000));
+        parseSalary(`1${' 1'.repeat(200_000)}x`);
+        expect(Date.now() - started).toBeLessThan(4000);
+    });
+
+    it('datos que la base de datos rechazaría no llegan a ella', () => {
+        expect(read({ applyUrl: 'https://a.test/1\u0000' })).toBe('invalid_url');
+        const job = toJob(plain({ applyOptions: [{ publisher: 'P\u0000', url: 'https://a.test/2', isDirect: false }], postedAt: new Date(NaN), salary: { min: 9e10, max: null, currency: 'USD', period: 'hour' } }), { id: 'x\u0000', data: {} }, new Date(0));
+        expect(job).toMatchObject({ externalId: 'x', applyOptions: [{ publisher: 'P' }], data: { postedAt: null, salaryMin: null, salaryAnnualMin: null } });
+    });
+
+    it('smartrecruiters conserva lo leído si un detalle falla', async () => {
+        const posting = (id: string) => ({ id, name: 'Dev', location: { remote: true }, postingUrl: `https://a.test/${id}`, company: { name: 'A' } });
+        const { jobs, failures } = await run('smartrecruiters', (url) => {
+            if (url.includes('/postings?')) return JSON.stringify({ content: [posting('1'), posting('2'), posting('3')] });
+            return url.endsWith('/2') ? 'no es json' : JSON.stringify(posting(url.split('/').pop()!));
+        });
+        expect(jobs).toHaveLength(2);
+        expect(failures).toHaveLength(1);
+    });
+
+    it('lever no parte la ciudad por la coma', async () => {
+        const { jobs } = await run('lever', () => JSON.stringify([{ id: '1', text: 'Dev', hostedUrl: 'https://a.test/1', categories: { location: 'San Francisco, CA' } }]));
+        expect(jobs[0]).toMatchObject({ data: { countryCode: 'US' } });
+    });
+
+    it('puente talent compone la dirección como la app original', () => {
+        const source = allSources({}).find((s) => s.key === 'puentetalent')!;
+        expect(source.normalize({ title: 'Senior Node.js Developer (C#) - Remote' }, '7')?.applyUrl).toBe('https://puentetalent.com/jobs/senior-nodejs-developer-c-remote-7');
     });
 
     it('una fuente rota no descarta las demás ofertas', () => {

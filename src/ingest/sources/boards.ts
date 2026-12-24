@@ -188,7 +188,8 @@ export const boards: Source[] = [
             const job = payload(data);
             const title = job.string('title');
             if (!title) return null;
-            const slug = title.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+            // As Laravel's Str::slug: punctuation disappears, spaces and dashes separate.
+            const slug = title.slice(0, 500).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('_', '-').replaceAll('@', '-at-').replace(/[^-a-z0-9\s]+/g, '').replace(/[-\s]+/g, '-').replace(/^-|-$/g, '');
             const company = job.string('hiringOrganizationName');
             return required(title, !company || company.toLowerCase() === 'confidential' ? 'Puente Talent (confidential client)' : company, `https://puentetalent.com/jobs/${slug}-${encodeURIComponent(id)}`, () => ({
                 description: job.string('descriptionHtml') ?? job.string('descriptionText') ?? '',

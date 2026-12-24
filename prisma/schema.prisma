@@ -62,6 +62,8 @@ model Source {
   lastSucceededAt     DateTime? @map("last_succeeded_at") @db.Timestamptz
   consecutiveFailures Int       @default(0) @map("consecutive_failures")
   lastError           String?   @map("last_error")
+  // Set while a run is under way, so two cannot close each other's postings.
+  lockedUntil         DateTime? @map("locked_until") @db.Timestamptz
 
   jobs JobListing[]
   runs IngestionRun[]

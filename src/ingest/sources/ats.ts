@@ -5,12 +5,13 @@ import type { Company, Context, Source } from '../source.js';
 import { required } from './boards.js';
 
 /** Walks the followed companies of one hiring system; one that fails does not stop the rest. */
-function employer(platform: string, idField: string, postings: (context: Context, company: Company) => Promise<unknown[]>): Source['fetch'] {
+function employer(platform: string, idField: string, postings: (context: Context, company: Company) => Promise<unknown[]> | AsyncIterable<unknown>): Source['fetch'] {
     return async function* (context) {
         for (const company of await context.companies(platform)) {
             let count = 0;
             try {
-                for (const posting of await postings(context, company)) {
+                const found = postings(context, company);
+                for await (const posting of found instanceof Promise ? await found : found) {
                     const id = payload(posting).string(idField);
                     if (!id) continue;
                     count++;
@@ -63,7 +64,7 @@ export const employers: Source[] = [
         fetch: employer('lever', 'id', async ({ http }, c) => (await http.json(`https://api.lever.co/v0/postings/${slugOf(c)}`, { query: { mode: 'json' } })) as unknown[]),
         normalize(data) {
             const job = payload(data);
-            const locations = job.strings('categories.allLocations').length ? job.strings('categories.allLocations') : job.strings('categories.location');
+            const locations = job.strings('categories.allLocations').length ? job.strings('categories.allLocations') : [job.string('categories.location')];
             const lists = job.array('lists').map((list) => `${heading(payload(list).string('text'))}<ul>${payload(list).string('content') ?? ''}</ul>`);
             const type = job.string('workplaceType');
             return required(job.string('text'), companyName(job), job.string('hostedUrl'), (url) => ({
@@ -138,9 +139,8 @@ export const employers: Source[] = [
         attribution: false,
         interval: 360,
         rate: 60,
-        fetch: employer('smartrecruiters', 'id', async ({ http }, c) => {
+        fetch: employer('smartrecruiters', 'id', async function* ({ http, failures }, c) {
             const list = `https://api.smartrecruiters.com/v1/companies/${slugOf(c)}/postings`;
-            const found: unknown[] = [];
             for (let page = 0; page < 5; page++) {
                 const postings = payload(await http.json(list, { query: { limit: 100, offset: page * 100 } })).array('content');
                 for (const posting of postings) {
@@ -148,11 +148,15 @@ export const employers: Source[] = [
                     const id = summary.string('id');
                     // Only remote and hybrid ones are worth a second request.
                     if (!id || (summary.bool('location.remote') !== true && summary.bool('location.hybrid') !== true)) continue;
-                    found.push({ ...(posting as object), ...((await http.json(`${list}/${encodeURIComponent(id)}`)) as object) });
+                    try {
+                        yield { ...(posting as object), ...((await http.json(`${list}/${encodeURIComponent(id)}`)) as object) };
+                    } catch (error) {
+                        // One posting that cannot be read leaves the rest; nothing gets closed this time.
+                        failures.push(`${c.identifier}:${id}: ${(error as Error).message}`);
+                    }
                 }
-                if (postings.length < 100) break;
+                if (postings.length < 100) return;
             }
-            return found;
         }),
         normalize(data) {
             const job = payload(data);

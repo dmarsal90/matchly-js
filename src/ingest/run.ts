@@ -31,6 +31,9 @@ export async function waiting(prisma: PrismaService, source: Source, force = fal
 export async function ingest(prisma: PrismaService, source: Source, { env = process.env as NodeJS.ProcessEnv, http = new Http(source.rate, source.monthlyLimit ? 1 : 3) } = {}) {
     const { id: sourceId } = await register(prisma, source);
     const startedAt = new Date();
+    // Taken in one statement; a run that died lets go after two hours.
+    const lock = await prisma.source.updateMany({ where: { id: sourceId, OR: [{ lockedUntil: null }, { lockedUntil: { lt: startedAt } }] }, data: { lockedUntil: new Date(startedAt.getTime() + DAY / 12) } });
+    if (!lock.count) return null;
     await prisma.source.update({ where: { id: sourceId }, data: { lastFetchedAt: startedAt } });
     const run = await prisma.ingestionRun.create({ data: { sourceId, status: 'running', startedAt } });
     const report = { fetched: 0, created: 0, updated: 0, unchanged: 0, skipped: 0, duplicates: 0, flagged: 0, closed: 0 };
@@ -52,6 +55,7 @@ export async function ingest(prisma: PrismaService, source: Source, { env = proc
         const flush = async () => {
             const result = await upsert(prisma, sourceId, batch, startedAt);
             for (const key of ['created', 'updated', 'unchanged', 'duplicates'] as const) report[key] += result[key];
+            context.failures.push(...result.failures);
             batch = [];
         };
         for await (const raw of source.fetch(context)) {
@@ -80,13 +84,17 @@ export async function ingest(prisma: PrismaService, source: Source, { env = proc
         await prisma.ingestionRun.update({ where: { id: run.id }, data: { ...report, status: 'failed', error: message, finishedAt: new Date() } });
         await prisma.source.update({ where: { id: sourceId }, data: { consecutiveFailures: { increment: 1 }, lastError: message } });
         throw error;
+    } finally {
+        await prisma.source.update({ where: { id: sourceId }, data: { lockedUntil: null } });
     }
 }
 
 export const closeExpired = (prisma: PrismaService) => close(prisma, { sortAt: { lt: new Date(Date.now() - maxAgeDays() * DAY) } }, 'expired');
 
+const pause = () => new Promise<void>((done) => setTimeout(done, 2000));
+
 /** Asks the sites of the postings checked longest ago whether they are still there. */
-export async function checkLinks(prisma: PrismaService, limit = 200, dead = isDead) {
+export async function checkLinks(prisma: PrismaService, limit = 2000, dead = isDead, wait = pause) {
     const interval = Number(process.env.JOBS_LINK_CHECK_INTERVAL_DAYS) || 3;
     const jobs = await prisma.jobListing.findMany({
         where: { status: 'open', duplicateOfId: null, OR: [{ linkCheckedAt: null }, { linkCheckedAt: { lt: new Date(Date.now() - interval * DAY) } }] },
@@ -94,15 +102,21 @@ export async function checkLinks(prisma: PrismaService, limit = 200, dead = isDe
         take: limit,
         select: { id: true, applyUrl: true },
     });
-    const perHost = new Map<string, number>();
-    let closed = 0;
+    const hosts = new Map<string, typeof jobs>();
     for (const job of jobs) {
         const host = URL.canParse(job.applyUrl) ? new URL(job.applyUrl).host : '';
-        // The rest of a busy site waits for the next run.
-        perHost.set(host, (perHost.get(host) ?? 0) + 1);
-        if (perHost.get(host)! > 30) continue;
-        if (await dead(job.applyUrl)) closed += await close(prisma, { id: job.id }, 'link_dead');
-        await prisma.jobListing.update({ where: { id: job.id }, data: { linkCheckedAt: new Date() } });
+        hosts.set(host, [...(hosts.get(host) ?? []), job]);
     }
+    let closed = 0;
+    // Sites side by side; each one is asked at most thirty times a minute.
+    await Promise.all(
+        [...hosts.values()].map(async (group) => {
+            for (const [index, job] of group.entries()) {
+                if (index) await wait();
+                if (await dead(job.applyUrl)) closed += await close(prisma, { id: job.id }, 'link_dead');
+                await prisma.jobListing.update({ where: { id: job.id }, data: { linkCheckedAt: new Date() } });
+            }
+        }),
+    );
     return { checked: jobs.length, closed };
 }

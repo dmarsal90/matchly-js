@@ -7,9 +7,9 @@ export async function upsert(prisma: PrismaService, sourceId: number, jobs: Job[
     const existing = new Map(
         (await prisma.jobListing.findMany({ where: { sourceId, externalId: { in: [...unique.keys()] } }, select: { id: true, externalId: true, contentHash: true, status: true, closeReason: true } })).map((row) => [row.externalId, row]),
     );
-    const result = { created: 0, updated: 0, unchanged: 0, duplicates: 0 };
+    const result = { created: 0, updated: 0, unchanged: 0, duplicates: 0, failures: [] as string[] };
 
-    for (const [externalId, job] of unique) {
+    const write = async (externalId: string, job: Job) => {
         const data = { ...job.data, lastSeenAt: seenAt };
         const options = job.applyOptions;
         const known = existing.get(externalId);
@@ -26,7 +26,7 @@ export async function upsert(prisma: PrismaService, sourceId: number, jobs: Job[
             });
             if (original) result.duplicates++;
             else if (status === 'open') result.created++;
-            continue;
+            return;
         }
         const reopen = known.status === 'closed' && known.closeReason === 'removed_from_source';
         const changed = known.contentHash !== data.contentHash;
@@ -43,6 +43,15 @@ export async function upsert(prisma: PrismaService, sourceId: number, jobs: Job[
         });
         if (changed || reopen) result.updated++;
         else result.unchanged++;
+    };
+
+    for (const [externalId, job] of unique) {
+        try {
+            await write(externalId, job);
+        } catch (error) {
+            // Nothing from the row: database errors quote the values they reject.
+            result.failures.push(`${externalId}: could not be saved (${(error as { code?: string }).code ?? (error as Error).name})`);
+        }
     }
     return result;
 }

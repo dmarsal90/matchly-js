@@ -41,7 +41,7 @@ export function fingerprint(title: string, company: string, city: string | null 
     return createHash('sha256').update(key).digest('hex').slice(0, 32);
 }
 
-const REPOST = /\s*#J-\d+-Ljbffr\b/gi;
+const REPOST = /#J-\d+-Ljbffr\b/gi;
 const AMOUNT = String.raw`(?:[$€£]\s?\d[\d.,]*\s?k?|\d[\d.,]*\s?k?\s?(?:[$€£]|(?:USD|EUR|GBP)\b)|\d{2,3}\s?k(?=\s?[-–]))`;
 const UNIT = String.raw`(?:\s?(?:\/|per\s|por\s)?\s?(?:hr|hour|hora|day|día|month|mes|year|año|annum|yr|OTE|gross|bruto|brutos|b)\b\.?)*`;
 const PAY_SUFFIX = new RegExp(String.raw`\s*(?:[-–—|,:]\s*|[(\[]\s*)((?:(?:up to|hasta)\s+)?${AMOUNT}(?:\s?(?:-|–|to|a)\s?(?:${AMOUNT}|\d[\d.,]*\s?k?))?${UNIT})\s*[)\]]?$`, 'iu');
@@ -67,6 +67,7 @@ function amount(raw: string, thousands: boolean): number | null {
 }
 
 export function parseSalary(text: string | null | undefined): Salary | null {
+    text = text?.slice(0, 500);
     if (!text?.trim()) return null;
     const code = /\b(USD|EUR|GBP|CAD|AUD|CHF|BRL|MXN|INR|PLN|SEK|NOK|DKK|JPY|ARS|COP|CLP)\b/i.exec(text)?.[1].toUpperCase();
     const symbol = text.includes('R$') ? 'BRL' : [['$', 'USD'], ['€', 'EUR'], ['£', 'GBP'], ['¥', 'JPY'], ['₹', 'INR']].find(([s]) => text.includes(s))?.[1];
@@ -86,6 +87,6 @@ const SUSPICIOUS: [string, RegExp][] = [
 ];
 
 export function suspicionReasons(title: string, description: string): string[] {
-    const text = `${title} ${decodeHTML(description.replace(/<[^>]*>/g, ' '))}`;
+    const text = `${title} ${decodeHTML(description.replace(/<[^<>]*>/g, ' '))}`;
     return SUSPICIOUS.filter(([, pattern]) => pattern.test(text)).map(([reason]) => reason);
 }
