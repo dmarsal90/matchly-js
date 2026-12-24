@@ -19,7 +19,6 @@ declare module '@inertiajs/core' {
             name: string;
             locale: string;
             supportedLocales: string[];
-            features: { passkeys: boolean; registration: boolean };
             oauthProviders: ('google' | 'github')[];
             notifications: { unread: number } | null;
             auth: Auth;

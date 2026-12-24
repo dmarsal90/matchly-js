@@ -1,0 +1,61 @@
+import { strToU8, zipSync } from 'fflate';
+import type { PrismaService } from '../shared/prisma.service.js';
+
+export const PURPOSES = ['cv_processing', 'github_import', 'linkedin_import', 'portfolio_import', 'ai_processing', 'email_alerts'] as const;
+export const policyVersion = () => process.env.PRIVACY_POLICY_VERSION || '2026-10';
+
+export async function grantConsent(prisma: PrismaService, userId: number, purpose: string): Promise<void> {
+    const active = { userId, purpose, revokedAt: null };
+    const current = await prisma.consent.findFirst({ where: active });
+    if (current?.policyVersion === policyVersion()) return;
+    await prisma.$transaction([
+        prisma.consent.updateMany({ where: active, data: { revokedAt: new Date() } }),
+        prisma.consent.create({ data: { userId, purpose, policyVersion: policyVersion(), grantedAt: new Date() } }),
+    ]);
+}
+
+// shortcut: nothing reacts to a withdrawal yet; the phases that import or process data must hook in here.
+export async function revokeConsent(prisma: PrismaService, userId: number, purpose: string): Promise<void> {
+    await prisma.consent.updateMany({ where: { userId, purpose, revokedAt: null }, data: { revokedAt: new Date() } });
+}
+
+/** Everything held about the person, as a zip. Later phases add their own sections and files. */
+export async function exportData(prisma: PrismaService, userId: number): Promise<Buffer> {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { consents: true, socialAccounts: true, passkeys: true } });
+    const document = {
+        generated_at: new Date().toISOString(),
+        sections: {
+            account: {
+                name: user.name,
+                email: user.email,
+                email_verified_at: user.emailVerifiedAt,
+                pending_email: user.pendingEmail,
+                locale: user.locale,
+                timezone: user.timezone,
+                two_factor_enabled: user.twoFactorConfirmedAt !== null,
+                created_at: user.createdAt,
+                consents: user.consents.map((c) => ({ purpose: c.purpose, policy_version: c.policyVersion, granted_at: c.grantedAt, revoked_at: c.revokedAt })),
+                passkeys: user.passkeys.map((k) => ({ name: k.name, created_at: k.createdAt, last_used_at: k.lastUsedAt })),
+                linked_accounts: user.socialAccounts.map((a) => ({ provider: a.provider, nickname: a.nickname })),
+            },
+        },
+    };
+    return Buffer.from(zipSync({ 'data.json': strToU8(JSON.stringify(document, null, 2)) }));
+}
+
+/** Removes the account and everything that hangs from it. */
+export async function deleteAccount(prisma: PrismaService, user: { id: number; email: string }): Promise<void> {
+    await prisma.$transaction([
+        prisma.$executeRaw`DELETE FROM session WHERE sess->>'userId' = ${String(user.id)}`,
+        prisma.passwordResetToken.deleteMany({ where: { email: user.email } }),
+        prisma.user.delete({ where: { id: user.id } }),
+    ]);
+}
+
+/** Data retention: accounts that never verified their e-mail. */
+export async function prune(prisma: PrismaService, now = Date.now()): Promise<number> {
+    const days = Number(process.env.PRIVACY_UNVERIFIED_ACCOUNT_DAYS) || 30;
+    const stale = await prisma.user.findMany({ where: { emailVerifiedAt: null, createdAt: { lt: new Date(now - days * 24 * 60 * 60 * 1000) } } });
+    for (const user of stale) await deleteAccount(prisma, user);
+    return stale.length;
+}

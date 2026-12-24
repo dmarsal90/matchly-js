@@ -1,11 +1,12 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaService } from '../src/shared/prisma.service.js';
 import { browser, testApp } from './helpers.js';
 
-const password = 'clave-de-prueba-1';
+const password = randomUUID();
 const emails = ['ana@test.invalid', 'lim@test.invalid'];
 let app: NestExpressApplication;
 let prisma: PrismaService;
@@ -28,10 +29,10 @@ async function guest() {
 }
 
 describe('login', () => {
-    it('muestra el formulario sin recuperación de clave', async () => {
+    it('ofrece recuperar la contraseña', async () => {
         const res = await (await browser(app)).get('/login');
         expect(res.body.component).toBe('auth/Login');
-        expect(res.body.props.canResetPassword).toBe(false);
+        expect(res.body.props.canResetPassword).toBe(true);
     });
 
     it('entra, cambia el id de sesión y /dashboard lleva a /jobs', async () => {

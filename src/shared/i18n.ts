@@ -1,13 +1,16 @@
 import type { Request } from 'express';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 export const locales = ['es', 'en', 'fr', 'de', 'it', 'pt'] as const;
 export type Locale = (typeof locales)[number];
 
 const isLocale = (value: unknown): value is Locale => locales.includes(value as Locale);
 
+// The sentence-keyed files only exist for the languages other than English.
+const read = (path: string): Record<string, string> => (existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, string>) : {});
+
 const messages = Object.fromEntries(
-    locales.map((locale) => [locale, JSON.parse(readFileSync(`lang/php_${locale}.json`, 'utf8')) as Record<string, string>]),
+    locales.map((locale) => [locale, ({ ...read(`lang/${locale}.json`), ...read(`lang/php_${locale}.json`) })]),
 ) as Record<Locale, Record<string, string>>;
 
 export function trans(locale: Locale, key: string, params: Record<string, string | number> = {}): string {

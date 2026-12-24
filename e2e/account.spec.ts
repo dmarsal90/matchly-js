@@ -1,0 +1,87 @@
+import 'dotenv/config';
+import { expect, type Page, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { generate } from 'otplib';
+import { collectErrors } from './errors';
+
+async function signIn(page: Page) {
+    await page.goto('/login');
+    await page.locator('#email').fill('demo@example.com');
+    await page.locator('#password').fill(process.env.SEED_PASSWORD!);
+    await page.getByTestId('login-button').click();
+    await page.waitForURL('**/jobs**');
+}
+
+async function confirmPassword(page: Page) {
+    await page.waitForURL('**/user/confirm-password');
+    await page.locator('#password').fill(process.env.SEED_PASSWORD!);
+    await page.getByTestId('confirm-password-button').click();
+}
+
+test('crear una cuenta lleva a verificar el correo y los ajustes esperan', async ({ page }) => {
+    const errors = collectErrors(page);
+    const password = `Aa1!${randomUUID()}`;
+    await page.goto('/register');
+    await page.locator('#name').fill('Persona de prueba');
+    await page.locator('#email').fill(`e2e-${Date.now()}@example.com`);
+    await page.locator('#password').fill(password);
+    await page.locator('#password_confirmation').fill(password);
+    await page.getByTestId('register-user-button').click();
+    await page.waitForURL('**/jobs**');
+    await page.goto('/settings/privacy');
+    await expect(page).toHaveURL(/\/email\/verify$/);
+    await expect(page.getByRole('button', { name: /Reenviar/ })).toBeVisible();
+    await page.screenshot({ path: 'test-results-shots/verify-email.png' });
+    await page.goto('/forgot-password');
+    await expect(page).toHaveURL(/\/jobs$/);
+    expect(errors).toEqual([]);
+});
+
+test('ajustes, doble factor y llave de acceso', async ({ page, context }) => {
+    const errors = collectErrors(page);
+    // A software authenticator, so the passkey ceremonies run for real.
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('WebAuthn.enable');
+    await cdp.send('WebAuthn.addVirtualAuthenticator', {
+        options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+    });
+    await signIn(page);
+
+    for (const path of ['profile', 'appearance', 'privacy']) {
+        await page.goto(`/settings/${path}`);
+        await expect(page.locator('h1, h2').first()).toBeVisible();
+        await page.screenshot({ path: `test-results-shots/settings-${path}.png`, fullPage: true });
+    }
+
+    await page.goto('/settings/security');
+    await confirmPassword(page);
+    await page.waitForURL('**/settings/security');
+
+    await page.getByRole('button', { name: 'Activar 2FA' }).click();
+    const dialog = page.getByRole('dialog');
+    const secret = await dialog.locator('input[readonly]').inputValue();
+    await page.screenshot({ path: 'test-results-shots/two-factor-setup.png' });
+    await dialog.getByRole('button', { name: 'Continuar', exact: true }).click();
+    await page.locator('#otp').pressSequentially(await generate({ secret }));
+    await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
+    await page.getByRole('button', { name: 'Desactivar 2FA' }).click();
+    await expect(page.getByRole('button', { name: 'Activar 2FA' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Añadir llave de acceso' }).click();
+    await page.getByLabel('Nombre de la llave').fill('Llave de prueba');
+    await page.getByRole('button', { name: 'Registrar llave' }).click();
+    await expect(page.getByText('Llave de prueba')).toBeVisible();
+    await page.screenshot({ path: 'test-results-shots/settings-security.png', fullPage: true });
+
+    await context.clearCookies();
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Entrar con una llave de acceso' }).click();
+    await page.waitForURL('**/jobs**');
+
+    await page.goto('/settings/security');
+    await confirmPassword(page);
+    await page.getByRole('button', { name: 'Quitar' }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Quitar llave de acceso' }).click();
+    await expect(page.getByText('Aún no tienes llaves de acceso')).toBeVisible();
+    expect(errors).toEqual([]);
+});
