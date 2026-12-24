@@ -1,3 +1,4 @@
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../shared/prisma.service.js';
 import type { Job } from './pipeline.js';
 
@@ -36,6 +37,8 @@ export async function upsert(prisma: PrismaService, sourceId: number, jobs: Job[
             where: { id: known.id },
             data: {
                 ...data,
+                // Read again from the new text.
+                ...(changed && { requirements: Prisma.DbNull }),
                 ...(reopen && { status: 'open', closeReason: null, closedAt: null }),
                 ...(flag && { status: 'flagged' }),
                 ...(options.length && { applyOptions: { deleteMany: {}, create: options } }),

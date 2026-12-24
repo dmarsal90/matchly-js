@@ -18,10 +18,10 @@ export interface JobFilters {
     sort: string;
     group: string | null;
     per_page: number;
-    // Match filters stay off until there are scores (phase 4).
-    tab: null;
-    min_score: null;
-    ineligible: false;
+    // These three only exist for a signed-in viewer, whose scores they use.
+    tab: 'recommended' | null;
+    min_score: number | null;
+    ineligible: boolean;
     country: string | null;
     city: string | null;
 }
@@ -44,12 +44,15 @@ function date(value: string): string | null {
 }
 
 /** Turns a query string into filters; whatever does not fit is ignored, never an error. */
-export function parseFilters(query: Query, defaultPerPage = 20): JobFilters {
+export function parseFilters(query: Query, defaultPerPage = 20, signedIn = false): JobFilters {
     const known = (key: 'work_mode' | 'scope' | 'type' | 'role' | 'category' | 'seniority') => list(query, key, (v) => jobOptions[key].includes(v));
     const q = one(query, 'q').replace(/\s+/g, ' ').replaceAll('\0', '').slice(0, 200) || null;
     const salary = /^\d{1,9}$/.test(one(query, 'salary_min')) ? Number(one(query, 'salary_min')) : null;
     const perPage = Number(one(query, 'per_page'));
-    const sort = oneOf(jobOptions.sort, one(query, 'sort')) ?? 'newest';
+    const recommended = signedIn && one(query, 'tab') === 'recommended';
+    const minScore = signedIn && /^\d{1,3}$/.test(one(query, 'min_score')) ? Math.min(100, Number(one(query, 'min_score'))) : 0;
+    // The recommended tab is ordered by score unless another order is picked.
+    const sort = oneOf(jobOptions.sort, one(query, 'sort')) ?? (recommended ? 'match' : 'newest');
     const country = one(query, 'country');
     return {
         q,
@@ -66,13 +69,13 @@ export function parseFilters(query: Query, defaultPerPage = 20): JobFilters {
         to: date(one(query, 'to')),
         salary_min: salary,
         currency: /^[A-Za-z]{3}$/.test(one(query, 'currency')) ? one(query, 'currency').toUpperCase() : null,
-        // Relevance needs something to be relevant to; match needs scores.
-        sort: (sort === 'relevance' && !q) || sort === 'match' ? 'newest' : sort,
+        // Relevance needs something to be relevant to; match needs someone to match.
+        sort: (sort === 'relevance' && !q) || (sort === 'match' && !signedIn) ? 'newest' : sort,
         group: oneOf(jobOptions.group, one(query, 'group')),
         per_page: jobOptions.per_page.includes(perPage) ? perPage : defaultPerPage,
-        tab: null,
-        min_score: null,
-        ineligible: false,
+        tab: recommended ? 'recommended' : null,
+        min_score: minScore || null,
+        ineligible: recommended && one(query, 'ineligible') === '1',
         country: /^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : null,
         city: one(query, 'city').replaceAll('\0', '').slice(0, 80) || null,
     };

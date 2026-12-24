@@ -31,6 +31,24 @@ const percentile = (sorted: number[], fraction: number) => {
     return Math.round(sorted[low] + (sorted[high] - sorted[low]) * (position - low));
 };
 
+type Pay = { salaryCurrency: string | null; salaryAnnualMin: unknown; salaryAnnualMax: unknown };
+
+/** The spread of what those postings pay in one currency (the most used one), if there are enough. */
+export function salarySummary(rows: Pay[], wanted?: string | null) {
+    const counts = new Map<string, number>();
+    for (const row of rows) counts.set(row.salaryCurrency!, (counts.get(row.salaryCurrency!) ?? 0) + 1);
+    const currency = wanted ?? [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const pay = rows
+        .filter((row) => row.salaryCurrency === currency)
+        .map((row) => {
+            const ends = [row.salaryAnnualMin, row.salaryAnnualMax].filter((v) => v !== null).map(Number);
+            return ends.reduce((sum, v) => sum + v, 0) / ends.length;
+        })
+        .sort((a, b) => a - b);
+    if (pay.length < 5) return null;
+    return { currency: currency!, low: percentile(pay, 0.25), median: percentile(pay, 0.5), high: percentile(pay, 0.75), sample: pay.length };
+}
+
 /** What similar open postings pay, when there are enough of them to say. */
 export async function salaryBenchmark(prisma: PrismaService, job: JobWithSource) {
     if (!job.category) return null;
@@ -48,18 +66,7 @@ export async function salaryBenchmark(prisma: PrismaService, job: JobWithSource)
         select: { salaryCurrency: true, salaryAnnualMin: true, salaryAnnualMax: true },
         take: 500,
     });
-    const counts = new Map<string, number>();
-    for (const row of rows) counts.set(row.salaryCurrency!, (counts.get(row.salaryCurrency!) ?? 0) + 1);
-    const currency = job.salaryCurrency ?? [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
-    const pay = rows
-        .filter((row) => row.salaryCurrency === currency)
-        .map((row) => {
-            const ends = [row.salaryAnnualMin, row.salaryAnnualMax].filter((v) => v !== null).map(Number);
-            return ends.reduce((sum, v) => sum + v, 0) / ends.length;
-        })
-        .sort((a, b) => a - b);
-    if (pay.length < 5) return null;
-    return { currency: currency!, low: percentile(pay, 0.25), median: percentile(pay, 0.5), high: percentile(pay, 0.75), sample: pay.length };
+    return salarySummary(rows, job.salaryCurrency);
 }
 
 /** Hints that a posting may not be a real opening: it is old, or keeps being published again. */
@@ -90,17 +97,3 @@ export async function ghostCheck(prisma: PrismaService, job: JobWithSource) {
 }
 
 // shortcut: nothing is read from the posting yet; phase 4 extracts the requirements.
-export const noRequirements = {
-    source: 'rules',
-    prompt_version: null,
-    required_skills: [],
-    nice_to_have_skills: [],
-    min_years_experience: null,
-    seniority: null,
-    languages: [],
-    education: { degree_required: false, field: null },
-    certifications: [],
-    location: { exclusive: false, countries: [], regions: [], utc_offset_min: null, utc_offset_max: null },
-    asks_for: {},
-    language: null,
-};

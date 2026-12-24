@@ -8,7 +8,7 @@ const since = (hours: number) => new Date(Date.now() - hours * 3_600_000);
 /** What anyone may see in lists: open, not a duplicate and recent. */
 export const visible = () => Prisma.sql`j.status = 'open' AND j.duplicate_of_id IS NULL AND j.sort_at >= ${since(maxAgeDays() * 24)}`;
 
-function where(filters: JobFilters): Prisma.Sql {
+function where(filters: JobFilters, viewerId?: number): Prisma.Sql {
     const and: Prisma.Sql[] = [visible()];
     const any = (column: string, values: string[]) => {
         if (values.length) and.push(Prisma.sql`j.${Prisma.raw(column)} = ANY(${values})`);
@@ -36,6 +36,11 @@ function where(filters: JobFilters): Prisma.Sql {
         and.push(Prisma.sql`COALESCE(j.salary_annual_max, j.salary_annual_min) >= ${filters.salary_min}`);
         if (filters.currency) and.push(Prisma.sql`j.salary_currency = ${filters.currency}`);
     }
+    if (viewerId && (filters.tab || filters.min_score)) {
+        const eligible = filters.tab && !filters.ineligible ? Prisma.sql`AND m.eligible` : Prisma.empty;
+        const score = filters.min_score ? Prisma.sql`AND m.score >= ${filters.min_score}` : Prisma.empty;
+        and.push(Prisma.sql`EXISTS (SELECT 1 FROM job_matches m WHERE m.job_listing_id = j.id AND m.user_id = ${viewerId} ${eligible} ${score})`);
+    }
     return Prisma.join(and, ' AND ');
 }
 
@@ -46,23 +51,24 @@ const GROUPS: Record<string, { key: Prisma.Sql; join: Prisma.Sql }> = {
     source: { key: Prisma.sql`s.key`, join: Prisma.sql`JOIN sources s ON s.id = j.source_id` },
 };
 
-export async function groupCounts(prisma: PrismaService, filters: JobFilters): Promise<Record<string, number> | null> {
+export async function groupCounts(prisma: PrismaService, filters: JobFilters, viewerId?: number): Promise<Record<string, number> | null> {
     if (!filters.group) return null;
     const { key, join } = GROUPS[filters.group];
     const rows = await prisma.$queryRaw<{ key: string; total: number }[]>`
-        SELECT ${key} AS key, count(*)::int AS total FROM job_listings j ${join} WHERE ${where(filters)} GROUP BY 1 ORDER BY total DESC, key`;
+        SELECT ${key} AS key, count(*)::int AS total FROM job_listings j ${join} WHERE ${where(filters, viewerId)} GROUP BY 1 ORDER BY total DESC, key`;
     return Object.fromEntries(rows.map((row) => [row.key, row.total]));
 }
 
 /** One page of ids in order, and how many match in all. */
-export async function searchIds(prisma: PrismaService, filters: JobFilters, page: number, groups: Record<string, number> | null) {
+export async function searchIds(prisma: PrismaService, filters: JobFilters, page: number, groups: Record<string, number> | null, viewerId?: number) {
     const order: Prisma.Sql[] = [];
     // The largest groups come first, so a page does not mix them.
     if (filters.group && groups) order.push(Prisma.sql`array_position(${Object.keys(groups)}::text[], ${GROUPS[filters.group].key}::text)`);
     if (filters.sort === 'relevance') order.push(Prisma.sql`ts_rank_cd(j.search_vector, websearch_to_tsquery('simple', ${filters.q})) DESC`);
     if (filters.sort === 'salary') order.push(Prisma.sql`COALESCE(j.salary_annual_max, j.salary_annual_min) DESC NULLS LAST`);
+    if (filters.sort === 'match') order.push(Prisma.sql`COALESCE((SELECT m.score FROM job_matches m WHERE m.job_listing_id = j.id AND m.user_id = ${viewerId}), -1) DESC`);
     order.push(Prisma.sql`j.sort_at DESC`, Prisma.sql`j.id DESC`);
-    const condition = where(filters);
+    const condition = where(filters, viewerId);
     const join = filters.group ? GROUPS[filters.group].join : Prisma.empty;
 
     const [rows, [{ total }]] = await Promise.all([

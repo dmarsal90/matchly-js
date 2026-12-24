@@ -11,6 +11,7 @@ import { AppModule } from './app.module.js';
 import type { Env } from './config/env.js';
 import { CSRF, type Csrf } from './identity/csrf.js';
 import { loadUser } from './identity/session.js';
+import { recalculate } from './matching/matches.js';
 import { PrismaService } from './shared/prisma.service.js';
 
 export async function createApp(env: Env): Promise<NestExpressApplication> {
@@ -63,5 +64,16 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
     );
     app.use(loadUser(app.get(PrismaService)));
     app.use(app.get<Csrf>(CSRF).middleware);
+    // Whatever changed what is known about a person, their scores follow.
+    const prisma = app.get(PrismaService);
+    app.use((req: Request, res: Response, next: NextFunction) => {
+        const userId = req.user?.id;
+        if (userId && req.method !== 'GET' && /^\/(profile|skills|onboarding|settings)(\/|\?|$)/i.test(req.originalUrl)) {
+            res.on('finish', () => {
+                if (res.statusCode < 400) recalculate(prisma, userId);
+            });
+        }
+        next();
+    });
     return app;
 }

@@ -46,6 +46,16 @@ export async function exportData(prisma: PrismaService, userId: number): Promise
                 linked_accounts: user.socialAccounts.map((a) => ({ provider: a.provider, nickname: a.nickname })),
             },
             profile: career.section,
+            matches: {
+                scores: (await prisma.jobMatch.findMany({ where: { userId }, orderBy: { score: 'desc' }, include: { job: { select: { title: true, company: true } } } })).map((m) => ({
+                    job: `${m.job.title} · ${m.job.company}`,
+                    score: m.score,
+                    level: m.level,
+                    eligible: m.eligible,
+                    explanation: m.result,
+                    computed_at: m.computedAt,
+                })),
+            },
         },
     };
     return Buffer.from(zipSync({ 'data.json': strToU8(JSON.stringify(document, null, 2)), ...career.files }));
