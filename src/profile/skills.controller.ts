@@ -5,15 +5,19 @@ import type { ProfileImport } from '../generated/prisma/client.js';
 import { decrypt, encrypt } from '../identity/crypto.js';
 import { invalid, throttled, toast } from '../identity/forms.js';
 import { SignedIn, Verified } from '../identity/guards.js';
+import { grantConsent } from '../identity/privacy.js';
 import { enabledProviders } from '../identity/oauth.js';
 import { InertiaService } from '../inertia/inertia.service.js';
 import { jobOptions } from '../jobs/job-options.js';
 import { resolveLocale, trans } from '../shared/i18n.js';
 import { PrismaService } from '../shared/prisma.service.js';
 import { withUserLock } from '../shared/user-lock.js';
+import { readFile } from './cv.js';
+import { type LinkedInArchive, mapExport } from './linkedin.js';
 import { CURRENCIES, LANGUAGE_LEVELS, MAX_CV_KILOBYTES } from './options.js';
 import { detectSkills, normalizeSkill, skillLabel, skillLabels } from './skill-catalog.js';
 import { deleteSource, listingQuery, mergedSkills, refreshSearch, type SearchProfile, SOURCES, type Source, technologyNames } from './skills.js';
+import { receive, stillSignedIn } from './upload.js';
 import { reader } from './validate.js';
 
 interface ImportedSkill {
@@ -117,6 +121,43 @@ export class SkillsController {
         });
         if (typeof found === 'string') return fail(found);
         return this.inertia.redirect(res, `/profile/imports/${found.id}`);
+    }
+
+    @Post('imports/linkedin')
+    async linkedin(@Req() req: Request, @Res() res: Response) {
+        const userId = req.user!.id;
+        if (await throttled(this.inertia, req, res, `uploads|${userId}`, 20, 'file', 3_600_000)) return;
+        const locale = resolveLocale(req);
+        const fail = (field: string, key: string) => invalid(this.inertia, req, res, { [field]: trans(locale, key, { attribute: field, max: MAX_CV_KILOBYTES }) });
+
+        const { gone, rule, consent, version, file } = await receive(this.prisma, req, res);
+        if (gone) return res.status(401).json({ message: 'Unauthenticated.' });
+        if (rule || !file) return fail('file', rule ?? 'validation.required');
+        if (!consent) return fail('consent', 'validation.accepted');
+        if (!/\.zip$/i.test(file.originalname) || file.buffer.subarray(0, 4).toString('latin1') !== 'PK\x03\x04') return fail('file', 'skills.errors.invalid_archive');
+
+        await grantConsent(this.prisma, userId, 'linkedin_import');
+        const archive = await readFile<LinkedInArchive>(file.buffer, 'linkedin').catch((problem: Error) => problem);
+        // Reading can wait behind other files: a session closed meanwhile must not be saved back.
+        if (!(await stillSignedIn(this.prisma, req, userId, version))) return res.status(401).json({ message: 'Unauthenticated.' });
+        if (archive instanceof Error) {
+            const unsafe = /unsafe_archive|too long|too much memory/.test(archive.message);
+            return fail('file', `skills.errors.${unsafe ? 'unsafe_archive' : 'invalid_archive'}`);
+        }
+        if (!archive.names.length) return fail('file', 'skills.errors.not_a_linkedin_export');
+        const data = mapExport(archive.files);
+        if (!data.skills.length && !data.positions.length && !data.profile && !data.education.length) return fail('file', 'skills.errors.nothing_found');
+
+        const payload = encrypt(JSON.stringify({ ...data, files: archive.names, skipped_files: archive.skipped }));
+        const row = await withUserLock(this.prisma, userId, async (tx) => {
+            const user = await tx.user.count({ where: { id: userId, sessionVersion: version } });
+            const consented = await tx.consent.count({ where: { userId, purpose: 'linkedin_import', revokedAt: null } });
+            if (!user || !consented) return null;
+            await tx.profileImport.deleteMany({ where: { userId, source: 'linkedin', status: { not: 'confirmed' } } });
+            return tx.profileImport.create({ data: { userId, source: 'linkedin', status: 'pending_review', payload } });
+        });
+        if (!row) return fail('file', 'http-statuses.409');
+        return this.inertia.redirect(res, `/profile/imports/${row.id}`);
     }
 
     @Get('imports/:import')
