@@ -2,7 +2,11 @@
 const jsonKeys = (contents: string, sections: string[]) => {
     try {
         const data = JSON.parse(contents) as Record<string, unknown> | null;
-        return sections.flatMap((section) => Object.keys((data?.[section] as object) ?? {}));
+        return sections.flatMap((section) => {
+            const listed = data?.[section];
+            // Only an object lists packages (a string would give one per character).
+            return listed && typeof listed === 'object' && !Array.isArray(listed) ? Object.keys(listed).slice(0, 500) : [];
+        });
     } catch {
         return [];
     }
@@ -66,4 +70,4 @@ function read(file: string, contents: string): string[] {
     }
 }
 
-export const packagesIn = (file: string, contents: string) => [...new Set(read(file, contents).map((name) => name.trim().toLowerCase()).filter(Boolean))];
+export const packagesIn = (file: string, contents: string) => [...new Set(read(file, contents).map((name) => name.trim().toLowerCase()).filter(Boolean))].slice(0, 500);

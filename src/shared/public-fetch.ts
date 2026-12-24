@@ -20,6 +20,11 @@ function open(url: URL, address: { address: string; family: number }, signal: Ab
             headers: { 'User-Agent': `${AGENT}/1.0 (+${process.env.APP_URL ?? 'http://localhost'})`, Accept: 'text/html,text/plain;q=0.9', 'Accept-Encoding': 'identity' },
             lookup: (_host, options, callback) => (options.all ? callback(null, [address]) : callback(null, address.address, address.family)),
         }, done)
+            // Without this a "101 Switching Protocols" answer settles nothing.
+            .on('upgrade', (_response, socket) => {
+                socket.destroy();
+                fail(new Error('Unexpected protocol switch'));
+            })
             .on('error', fail)
             .end();
     });

@@ -188,6 +188,9 @@ export class SkillsController {
         if (Object.keys(form.errors).length) return invalid(this.inertia, req, res, form.errors);
         if (await throttled(this.inertia, req, res, `imports|${userId}`, 10, 'import', 3_600_000)) return;
 
+        // All accounts share the server's GitHub request allowance.
+        if (source === 'github' && (await throttled(this.inertia, req, res, 'github-all', 15, 'import', 3_600_000))) return;
+
         await grantConsent(this.prisma, userId, `${source}_import`);
         if (!(await startImport(this.prisma, userId, source, reference))) return invalid(this.inertia, req, res, { import: trans(resolveLocale(req), 'skills.import.in_progress') });
         return this.inertia.redirectBack(req, res, { flash: toast(req, message, 'info') });

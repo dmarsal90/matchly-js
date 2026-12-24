@@ -74,6 +74,17 @@ describe('lectura de fuentes', () => {
         expect(pageText('<p>Vue &amp; PHP</p><script>var react</script><style>x</style>')).toBe('Vue & PHP');
     });
 
+    it('un robots.txt o una página hostiles no bloquean el servidor', () => {
+        const started = Date.now();
+        const allows = robotsAllow(`User-agent: *\nDisallow: /*a*a*a*a*b\n${'user-agent: *\n'.repeat(36_000)}Disallow: /x$`);
+        expect(allows(`/${'a'.repeat(400)}`)).toBe(true);
+        expect(Date.now() - started).toBeLessThan(2000);
+        const glob = robotsAllow('User-agent: *\nDisallow: /a*/fin$\nDisallow: /solo$');
+        expect(['/a/x/fin', '/a/fin/mas', '/solo', '/solo/no'].map(glob)).toEqual([false, true, false, true]);
+        expect(pageText(`<p>${'İ'.repeat(40)}</p><SCRIPT>var oculto=1</script ><p>Visible</p>`)).toBe(`${'İ'.repeat(40)} Visible`);
+        expect(packagesIn('package.json', `{"dependencies":"${'a'.repeat(1000)}"}`)).toEqual([]);
+    });
+
     it('el portafolio lee sus páginas y no sigue a otro sitio', async () => {
         const pages: Record<string, string> = { 'https://eva.example/': '<h1>PHP</h1>', 'https://eva.example/about': 'React', 'https://eva.example/robots.txt': 'User-agent: *\nDisallow: /projects' };
         const asked: string[] = [];
