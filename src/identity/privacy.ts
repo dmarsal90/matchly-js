@@ -2,6 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { withUserLock } from '../shared/user-lock.js';
 import type { PrismaService } from '../shared/prisma.service.js';
 import { profileExport, removeCvs } from '../profile/privacy.js';
+import { CONSENT_SOURCE, deleteSource } from '../profile/skills.js';
 
 export const PURPOSES = ['cv_processing', 'github_import', 'linkedin_import', 'portfolio_import', 'ai_processing', 'email_alerts'] as const;
 export const policyVersion = () => process.env.PRIVACY_POLICY_VERSION || '2026-10';
@@ -20,6 +21,7 @@ export async function grantConsent(prisma: PrismaService, userId: number, purpos
 export async function revokeConsent(prisma: PrismaService, userId: number, purpose: string): Promise<void> {
     await withUserLock(prisma, userId, (tx) => tx.consent.updateMany({ where: { userId, purpose, revokedAt: null }, data: { revokedAt: new Date() } }));
     if (purpose === 'cv_processing') await removeCvs(prisma, userId);
+    if (CONSENT_SOURCE[purpose]) await deleteSource(prisma, userId, CONSENT_SOURCE[purpose]);
 }
 
 /** Everything held about the person, as a zip. Later phases add their own sections and files. */

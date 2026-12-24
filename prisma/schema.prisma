@@ -49,6 +49,7 @@ model User {
   profile        Profile?
   cvDocuments    CvDocument[]
   skills         UserSkill[]
+  imports        ProfileImport[]
 
   @@map("users")
 }
@@ -287,6 +288,7 @@ model Profile {
   dealbreakers          String[]  @default([])
   dealbreakerNotes      String?   @map("dealbreaker_notes")
   onboardingCompletedAt DateTime? @map("onboarding_completed_at") @db.Timestamptz
+  searchProfile         Json?     @map("search_profile")
 
   @@map("profiles")
 }
@@ -326,4 +328,22 @@ model UserSkill {
 
   @@unique([userId, source, skill])
   @@map("user_skills")
+}
+
+/// Data read from a source, waiting for the person's review (and kept once confirmed).
+model ProfileImport {
+  id          Int       @id @default(autoincrement())
+  userId      Int       @map("user_id")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source      String    @db.VarChar(16)
+  status      String    @db.VarChar(16)
+  reference   String?
+  // Encrypted by the application.
+  payload     String?
+  error       String?
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId, source, status])
+  @@map("profile_imports")
 }

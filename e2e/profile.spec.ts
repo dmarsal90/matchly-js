@@ -31,6 +31,10 @@ for (const width of [375, 1280]) {
         await row.getByRole('button', { name: /Eliminar|Borrar/ }).click();
         await expect(row).toHaveCount(0);
 
+        await page.goto('/profile/skills');
+        await expect(page.getByRole('heading').first()).toBeVisible();
+        await page.screenshot({ path: `test-results-shots/skills-${width}.png`, fullPage: true });
+
         await page.goto('/onboarding');
         await page.screenshot({ path: `test-results-shots/onboarding-${width}.png`, fullPage: true });
         expect(errors).toEqual([]);

@@ -11,7 +11,7 @@ import { throttled, toast } from './forms.js';
 import { authorization, configured, fetchIdentity, type Identity, isProvider, type Provider } from './oauth.js';
 import { claim } from './two-factor.js';
 
-const RETURN_PATHS: Record<string, string> = { skills: '/skills' };
+const RETURN_PATHS: Record<string, string> = { skills: '/profile/skills' };
 
 function provider(name: string): Provider {
     if (!isProvider(name) || !configured(name)) throw new NotFoundException();

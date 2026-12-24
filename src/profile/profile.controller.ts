@@ -16,6 +16,7 @@ import { withUserLock } from '../shared/user-lock.js';
 import { cvText, cvType, PDF } from './cv.js';
 import { CURRENCIES, DEALBREAKERS, LANGUAGE_LEVELS, MAX_CV_KILOBYTES, MAX_CVS, MAX_SKILLS, REGIONS, SALARY_PERIODS, STEPS } from './options.js';
 import { normalizeSkill, skillLabels } from './skill-catalog.js';
+import { refreshSearch } from './skills.js';
 import { reader } from './validate.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_CV_KILOBYTES * 1024, files: 1, fields: 5, parts: 8 }, defParamCharset: 'utf8' }).single('file');
@@ -106,6 +107,7 @@ export class ProfileController {
 
         const userId = req.user!.id;
         await this.prisma.profile.upsert({ where: { userId }, create: { userId, ...data }, update: data });
+        await refreshSearch(this.prisma, userId);
         req.session.inertia = { flash: toast(req, 'profile.saved') };
         return this.inertia.redirect(res, '/profile');
     }
@@ -307,9 +309,10 @@ export class ProfileController {
             }
             await tx.profile.upsert({ where: { userId }, create: { userId, ...data }, update: data });
         });
+        await refreshSearch(this.prisma, userId);
         if (next) return this.inertia.redirect(res, `/onboarding?step=${next}`);
         req.session.inertia = { flash: toast(req, before?.onboardingCompletedAt ? 'onboarding.saved' : 'onboarding.completed') };
-        return this.inertia.redirect(res, '/skills');
+        return this.inertia.redirect(res, '/profile/skills');
     }
 
     private async find(req: Request, raw: string) {
