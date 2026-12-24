@@ -72,6 +72,12 @@ describe('login', () => {
         expect(after.headers.location).toBe('/login');
     });
 
+    it('un envío desde otro sitio se rechaza sin tocar las cookies de sesión', async () => {
+        const res = await request(app.getHttpServer()).post('/logout').set('Sec-Fetch-Site', 'cross-site');
+        expect(res.status).toBe(403);
+        expect([res.headers['set-cookie']].flat().join()).not.toContain('matchly_session');
+    });
+
     it('salir invalida la cookie anterior', async () => {
         const web = await guest();
         await web.send('post', '/login', { email: 'ana@test.invalid', password });
@@ -80,4 +86,10 @@ describe('login', () => {
         const res = await request(app.getHttpServer()).get('/dashboard').set('Cookie', `matchly_session=${encodeURIComponent(old)}`);
         expect(res.headers.location).toBe('/login');
     });
+
+    it('limita los intentos de una misma IP aunque cambie el correo', async () => {
+        const web = await guest();
+        for (let i = 0; i < 31; i++) await web.send('post', '/login', { email: `otro${i}@test.invalid`, password: 'mala' });
+        expect((await web.get('/login')).body.props.errors.email).toMatch(/Demasiados intentos/);
+    }, 60_000);
 });

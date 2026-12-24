@@ -28,12 +28,19 @@ export function csrf(key: string, secure: boolean, inertia: InertiaService) {
     };
 
     const middleware = (req: Request, res: Response, next: NextFunction) => {
+        const writes = !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.path !== '/vitals';
+        // Another site's form arrives without our cookies; answering with new ones would sign the person out.
+        if (writes && req.get('Sec-Fetch-Site') === 'cross-site') {
+            res.status(403).end();
+            return;
+        }
+
         const cookie: unknown = req.cookies?.[COOKIE];
         const current = valid(cookie, req.session.userId);
         if (!current) issue(req, res);
 
         // sendBeacon cannot set headers; that endpoint is anonymous and stores nothing about the user.
-        if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || req.path === '/vitals') return next();
+        if (!writes) return next();
         if (current && req.get('X-XSRF-TOKEN') === cookie) return next();
 
         inertia.redirectBack(req, res, { flash: { toast: { type: 'error', message: trans(resolveLocale(req), 'http-statuses.419') } } }).catch(next);

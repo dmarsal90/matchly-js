@@ -17,6 +17,8 @@ npm run build
 npm start                 # http://localhost:3000
 ```
 
+En un servidor, define `NODE_ENV=production` al ejecutar (cookies seguras, HSTS, proxy) e instala con `npm ci --include=dev`, porque la compilación necesita las dependencias de desarrollo. La portada legal describe funciones de la app completa: revísala antes de recoger datos reales.
+
 ## Comprobaciones
 
 ```bash

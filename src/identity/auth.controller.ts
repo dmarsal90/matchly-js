@@ -36,7 +36,8 @@ export class AuthController {
         if (!email || email.length > 255) return fail('email', trans(locale, 'validation.required', { attribute: 'email' }));
         if (!password || password.length > 200) return fail('password', trans(locale, 'validation.required', { attribute: 'password' }));
 
-        const seconds = hit(`${email}|${req.ip}`);
+        // Per address first, so trying many e-mails from one place is limited too.
+        const seconds = hit(`ip|${req.ip}`, 30) || hit(`${email}|${req.ip}`);
         if (seconds) return fail('email', trans(locale, 'auth.throttle', { seconds }));
 
         const user = await this.prisma.user.findUnique({ where: { email } });

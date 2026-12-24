@@ -1,3 +1,4 @@
+import { Toaster } from '@/components/ui/sonner';
 import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
@@ -11,6 +12,7 @@ import { createInertiaApp, router } from '@inertiajs/vue3';
 import { configureEcho } from '@laravel/echo-vue';
 import { i18nVue } from 'laravel-vue-i18n';
 import { createPinia } from 'pinia';
+import { createApp } from 'vue';
 
 const resolveLanguageSync = import.meta.env.SSR
     ? (await import('@/lib/i18n-ssr')).resolveLanguageSync
@@ -83,6 +85,13 @@ void createInertiaApp({
 
 // This will set light / dark mode on page load...
 initializeTheme();
+
+// One toaster for every page: guests must see notices such as an expired session too.
+if (!import.meta.env.SSR) {
+    createApp(Toaster).mount(
+        document.body.appendChild(document.createElement('div')),
+    );
+}
 
 // This will listen for flash toast data from the server...
 initializeFlashToast();

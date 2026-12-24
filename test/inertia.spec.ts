@@ -73,6 +73,10 @@ describe('InertiaService', () => {
         expect(savedWhenSent).toBe(true);
     });
 
+    it('un Referer mal formado vuelve a la portada', async () => {
+        await request(demo()).patch('/demo').set('Referer', 'http://[').expect(303).expect('Location', '/');
+    });
+
     it('escapa el HTML de las props', async () => {
         const evil = '</script><script>alert(1)</script>';
         const res = await request(demo()).get('/demo').query({ title: evil });

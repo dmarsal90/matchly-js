@@ -105,7 +105,7 @@ export class InertiaService {
 
 /** Keeps only the path of the Referer, so it can never send someone to another site. */
 function localPath(referer: string | undefined): string {
-    if (!referer) return '/';
+    if (!referer || !URL.canParse(referer, 'http://localhost')) return '/';
     const url = new URL(referer, 'http://localhost');
     const path = url.pathname + url.search;
     return path.startsWith('//') ? '/' : path;
