@@ -1,7 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { randomUUID } from 'node:crypto';
 import { strFromU8, unzipSync } from 'fflate';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encrypt, encryptBytes } from '../src/identity/crypto.js';
 import { hashPassword } from '../src/identity/password.js';
 import { exportData, grantConsent, revokeConsent } from '../src/identity/privacy.js';
@@ -99,6 +99,26 @@ describe('analizar el CV y revisar', () => {
         expect(await prisma.userSkill.count({ where: { userId: user.id } })).toBe(0);
         expect(await prisma.profileImport.count({ where: { userId: user.id } })).toBe(0);
         expect((await web.get('/profile/skills')).body.props.searchProfile).toBeNull();
+    });
+
+    it('con el consentimiento retirado no analiza, aunque el archivo no se haya podido borrar', async () => {
+        const { user, web } = await signedIn();
+        await withCv(user.id, 'PHP');
+        await prisma.userSkill.create({ data: { userId: user.id, source: 'cv', skill: 'php', name: 'PHP' } });
+        const spy = vi.spyOn(files, 'remove').mockRejectedValue(new Error('bucket caído'));
+        await expect(revokeConsent(prisma, user.id, 'cv_processing')).rejects.toThrow('bucket');
+        spy.mockRestore();
+        expect(await prisma.userSkill.count({ where: { userId: user.id } })).toBe(0);
+        await web.send('post', '/profile/imports/cv', {}, '/profile/skills');
+        expect((await web.get('/profile/skills')).body.props.errors.cv).toBeTruthy();
+        expect(await prisma.profileImport.count({ where: { userId: user.id } })).toBe(0);
+    });
+
+    it('ignora índices que no son números', async () => {
+        const { user, web } = await signedIn();
+        const row = await prisma.profileImport.create({ data: { userId: user.id, source: 'linkedin', status: 'pending_review', payload: encrypt(JSON.stringify({ skills: [], positions: ['a', 'b'] })) } });
+        const res = await web.send('post', `/profile/imports/${row.id}/confirm`, { skills: [], items: { positions: [{ valueOf: 1, toString: 1 }, 1] } });
+        expect(res.status).toBe(303);
     });
 
     it('avisa si no hay CV legible', async () => {

@@ -105,7 +105,8 @@ export class SkillsController {
 
         // Under the lock, so the CV read cannot be deleted or its consent withdrawn halfway.
         const found = await withUserLock(this.prisma, userId, async (tx) => {
-            const cv = await tx.cvDocument.findFirst({ where: { userId, isPrimary: true, status: 'extracted' } });
+            const consent = await tx.consent.count({ where: { userId, purpose: 'cv_processing', revokedAt: null } });
+            const cv = consent ? await tx.cvDocument.findFirst({ where: { userId, isPrimary: true, status: 'extracted' } }) : null;
             if (!cv?.extractedText) return 'no_cv_text';
             const mentions = detectSkills(decrypt(cv.extractedText)).slice(0, 60);
             if (!mentions.length) return 'nothing_found';
@@ -143,7 +144,7 @@ export class SkillsController {
         const languages = form.languages();
         const kept = (section: string): unknown[] => {
             const indexes = input.items?.[section];
-            return Array.isArray(indexes) ? indexes.map(Number) : [];
+            return Array.isArray(indexes) ? indexes.filter(Number.isInteger) : [];
         };
         if (Object.keys(form.errors).length) return invalid(this.inertia, req, res, form.errors);
 
@@ -196,7 +197,7 @@ export class SkillsController {
     @Delete('imports/:import')
     async discard(@Param('import') id: string, @Req() req: Request, @Res() res: Response) {
         const row = await this.find(req, id);
-        const { count } = await this.prisma.profileImport.deleteMany({ where: { id: row.id, status: { not: 'confirmed' } } });
+        const { count } = await withUserLock(this.prisma, row.userId, (tx) => tx.profileImport.deleteMany({ where: { id: row.id, status: { not: 'confirmed' } } }));
         if (!count) throw new ConflictException();
         req.session.inertia = { flash: toast(req, 'skills.import.discarded') };
         return this.inertia.redirect(res, '/profile/skills');
@@ -233,7 +234,7 @@ export class SkillsController {
         if (Object.keys(form.errors).length) return invalid(this.inertia, req, res, form.errors);
 
         const searchProfile = search as unknown as Prisma.InputJsonObject;
-        await this.prisma.profile.upsert({ where: { userId }, create: { userId, searchProfile }, update: { searchProfile } });
+        await withUserLock(this.prisma, userId, (tx) => tx.profile.upsert({ where: { userId }, create: { userId, searchProfile }, update: { searchProfile } }));
         return this.inertia.redirectBack(req, res, { flash: toast(req, 'skills.search_profile.saved') });
     }
 
