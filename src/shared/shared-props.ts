@@ -28,5 +28,7 @@ export function sharedProps(req: Request): Record<string, unknown> {
         notifications: user ? { unread: 0 } : null,
         sidebarOpen: req.cookies?.sidebar_state !== 'false',
         reverb: null,
+        // What is not ported yet stays hidden in the views (phase 1).
+        features: { passkeys: false, registration: false },
     };
 }

@@ -17,6 +17,8 @@ interface Flashed {
 declare module 'express-session' {
     interface SessionData {
         inertia?: Flashed;
+        userId?: number;
+        locale?: string;
     }
 }
 
@@ -82,14 +84,22 @@ export class InertiaService {
         res.type('html').send((this.options.root ?? renderRoot)(page, req, res));
     }
 
-    redirect(res: Response, url: string): void {
+    /**
+     * The session is stored before the redirect leaves: express-session sends the headers first and the
+     * browser follows them at once, so the next request could read a session that is not there yet.
+     */
+    async redirect(res: Response, url: string): Promise<void> {
+        const { session } = res.req;
+        if (session && (session.inertia || session.userId || session.locale)) {
+            await new Promise<void>((done, fail) => session.save((error) => (error ? fail(error) : done())));
+        }
         // 303 makes the browser follow with GET after PUT, PATCH and DELETE.
         res.redirect(303, url);
     }
 
-    redirectBack(req: Request, res: Response, flashed: Flashed = {}): void {
+    redirectBack(req: Request, res: Response, flashed: Flashed = {}): Promise<void> {
         if (req.session) req.session.inertia = flashed;
-        this.redirect(res, localPath(req.get('Referer')));
+        return this.redirect(res, localPath(req.get('Referer')));
     }
 }
 

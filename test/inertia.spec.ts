@@ -53,6 +53,26 @@ describe('InertiaService', () => {
         await request(demo()).patch('/demo').set('Referer', 'https://evil.example//evil.example').expect(303).expect('Location', '/');
     });
 
+    it('guarda la sesión antes de enviar la redirección', async () => {
+        let saved = false;
+        let savedWhenSent: boolean | undefined;
+        class SlowStore extends session.MemoryStore {
+            set(sid: string, data: session.SessionData, done?: () => void) {
+                setTimeout(() => super.set(sid, data, () => ((saved = true), done?.())), 50);
+            }
+        }
+        const inertia = new InertiaService({ version: () => 'v1' });
+        const app = express();
+        app.use(session({ secret: 'test', resave: false, saveUninitialized: false, store: new SlowStore() }));
+        app.post('/x', (req, res) => {
+            const writeHead = res.writeHead.bind(res);
+            res.writeHead = ((...args: Parameters<typeof writeHead>) => ((savedWhenSent ??= saved), writeHead(...args))) as typeof writeHead;
+            return inertia.redirectBack(req, res, { flash: { toast: 'hola' } });
+        });
+        await request(app).post('/x').expect(303);
+        expect(savedWhenSent).toBe(true);
+    });
+
     it('escapa el HTML de las props', async () => {
         const evil = '</script><script>alert(1)</script>';
         const res = await request(demo()).get('/demo').query({ title: evil });

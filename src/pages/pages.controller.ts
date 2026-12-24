@@ -2,10 +2,14 @@ import { Body, Controller, Get, HttpCode, Post, Put, Req, Res } from '@nestjs/co
 import type { Request, Response } from 'express';
 import { InertiaService } from '../inertia/inertia.service.js';
 import { isLocale, resolveLocale, trans } from '../shared/i18n.js';
+import { PrismaService } from '../shared/prisma.service.js';
 
 @Controller()
 export class PagesController {
-    constructor(private readonly inertia: InertiaService) {}
+    constructor(
+        private readonly inertia: InertiaService,
+        private readonly prisma: PrismaService,
+    ) {}
 
     @Get()
     home(@Req() req: Request, @Res() res: Response) {
@@ -44,13 +48,15 @@ export class PagesController {
     vitals(): void {}
 
     @Put('locale')
-    locale(@Body() body: { locale?: unknown }, @Req() req: Request, @Res() res: Response) {
+    async locale(@Body() body: { locale?: unknown }, @Req() req: Request, @Res() res: Response) {
         const locale = body?.locale;
         if (!isLocale(locale)) {
             const current = resolveLocale(req);
             return this.inertia.redirectBack(req, res, { errors: { locale: trans(current, 'validation.in', { attribute: 'locale' }) } });
         }
         req.session.locale = locale;
-        this.inertia.redirectBack(req, res);
+        // Signed-in users keep the choice across devices.
+        if (req.user) await this.prisma.user.update({ where: { id: req.user.id }, data: { locale } });
+        return this.inertia.redirectBack(req, res);
     }
 }

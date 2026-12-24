@@ -1,7 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assetVersion, testApp } from './helpers.js';
+import { assetVersion, browser, testApp } from './helpers.js';
 
 let app: NestExpressApplication;
 let visit: Record<string, string>;
@@ -24,15 +24,17 @@ describe('páginas públicas', () => {
     });
 
     it('cambia el idioma y lo recuerda', async () => {
-        const agent = request.agent(app.getHttpServer());
-        await agent.put('/locale').set(visit).set('Referer', '/terms').send({ locale: 'fr' }).expect(303);
-        expect((await agent.get('/terms').set(visit)).body.props.locale).toBe('fr');
+        const web = await browser(app);
+        await web.get('/terms');
+        expect((await web.send('put', '/locale', { locale: 'fr' }, '/terms')).status).toBe(303);
+        expect((await web.get('/terms')).body.props.locale).toBe('fr');
     });
 
     it('rechaza un idioma desconocido', async () => {
-        const agent = request.agent(app.getHttpServer());
-        await agent.put('/locale').set(visit).send({ locale: 'xx' }).expect(303);
-        const res = await agent.get('/terms').set(visit);
+        const web = await browser(app);
+        await web.get('/terms');
+        await web.send('put', '/locale', { locale: 'xx' }, '/terms');
+        const res = await web.get('/terms');
         expect(res.body.props.locale).toBe('es');
         expect(res.body.props.errors.locale).toBeTruthy();
     });
@@ -42,5 +44,7 @@ describe('páginas públicas', () => {
         expect(res.headers['content-security-policy']).toMatch(/script-src 'self' 'nonce-/);
         expect(res.text).toContain('<html lang="es"');
         expect(res.text).toContain('<meta name="description"');
+        // Forms return to the page they came from, which needs the Referer on same-origin requests.
+        expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     });
 });

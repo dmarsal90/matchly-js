@@ -1,5 +1,3 @@
-import type { Locale } from './i18n.js';
-
 export interface SessionUser {
     id: number;
     name: string;
@@ -9,6 +7,8 @@ export interface SessionUser {
     isAdmin: boolean;
     locale: string | null;
 }
+
+export {};
 
 declare global {
     namespace Express {
@@ -20,7 +20,7 @@ declare global {
 
 declare module 'express-session' {
     interface SessionData {
-        locale?: Locale;
         userId?: number;
+        locale?: string;
     }
 }

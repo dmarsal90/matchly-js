@@ -9,6 +9,9 @@ import session from 'express-session';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import type { Env } from './config/env.js';
+import { CSRF, type Csrf } from './identity/csrf.js';
+import { loadUser } from './identity/session.js';
+import { PrismaService } from './shared/prisma.service.js';
 
 export async function createApp(env: Env): Promise<NestExpressApplication> {
     const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] });
@@ -31,6 +34,7 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
                 },
             },
             strictTransportSecurity: env.production,
+            referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
         }),
     );
     app.useStaticAssets(resolve('public'), { index: false });
@@ -48,5 +52,7 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
             cookie: { httpOnly: true, sameSite: 'lax', secure: env.production, maxAge: 120 * 60 * 1000 },
         }),
     );
+    app.use(loadUser(app.get(PrismaService)));
+    app.use(app.get<Csrf>(CSRF).middleware);
     return app;
 }

@@ -38,7 +38,7 @@ defineProps<{
         {{ status }}
     </div>
 
-    <PasskeyVerify />
+    <PasskeyVerify v-if="$page.props.features.passkeys" />
 
     <OAuthButtons class="mb-6" />
 
@@ -108,7 +108,10 @@ defineProps<{
             </Button>
         </div>
 
-        <div class="text-center text-sm text-muted-foreground">
+        <div
+            v-if="$page.props.features.registration"
+            class="text-center text-sm text-muted-foreground"
+        >
             {{ trans('account.auth.login.no_account') }}
             <TextLink :href="register()" :tabindex="5">{{
                 trans('account.auth.login.sign_up')
