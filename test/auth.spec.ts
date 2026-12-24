@@ -28,10 +28,10 @@ async function guest() {
 }
 
 describe('login', () => {
-    it('muestra el formulario sin recuperación de clave', async () => {
+    it('ofrece recuperar la contraseña', async () => {
         const res = await (await browser(app)).get('/login');
         expect(res.body.component).toBe('auth/Login');
-        expect(res.body.props.canResetPassword).toBe(false);
+        expect(res.body.props.canResetPassword).toBe(true);
     });
 
     it('entra, cambia el id de sesión y /dashboard lleva a /jobs', async () => {

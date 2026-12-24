@@ -2,7 +2,7 @@
 
 [Matchly](https://github.com/dmarsal90/Matchly) con el backend en NestJS y las mismas pantallas en Vue, para poder alojarlo sin un servidor PHP.
 
-**Estado: fase 0.** Funcionan la portada, las páginas legales, el idioma, iniciar y cerrar sesión, y un listado paginado con datos de ejemplo. El resto de pantallas todavía no tiene backend y sus enlaces dan error. No está listo para producción.
+**Estado: fase 1.** Funcionan la portada, las páginas legales, el idioma, las cuentas (registro, verificación, recuperar contraseña, doble factor, llaves de acceso, Google y GitHub), los ajustes de cuenta, seguridad, privacidad y apariencia, y un listado paginado con datos de ejemplo. El resto de pantallas todavía no tiene backend y sus enlaces dan error. No está listo para producción.
 
 ## Arrancar
 
@@ -18,6 +18,8 @@ npm start                 # http://localhost:3000
 ```
 
 En un servidor, define `NODE_ENV=production` al ejecutar (cookies seguras, HSTS, proxy) e instala con `npm ci --include=dev`, porque la compilación necesita las dependencias de desarrollo. La portada legal describe funciones de la app completa: revísala antes de recoger datos reales.
+
+Correo: sin `RESEND_API_KEY` ni `MAILPIT_URL`, en local los mensajes (con sus enlaces) salen por la consola. `npm run prune` borra las cuentas que nunca verificaron el correo; habrá que programarlo al desplegar.
 
 ## Comprobaciones
 
