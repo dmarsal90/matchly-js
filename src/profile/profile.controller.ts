@@ -16,7 +16,7 @@ import { cvText, cvType, PDF } from './cv.js';
 import { CURRENCIES, DEALBREAKERS, LANGUAGE_LEVELS, MAX_CV_KILOBYTES, MAX_CVS, MAX_SKILLS, REGIONS, SALARY_PERIODS, STEPS } from './options.js';
 import { normalizeSkill, skillLabels } from './skill-catalog.js';
 import { refreshSearch } from './skills.js';
-import { receive } from './upload.js';
+import { receive, stillSignedIn } from './upload.js';
 import { reader } from './validate.js';
 
 const countries = (locale: string) => {
@@ -131,6 +131,7 @@ export class ProfileController {
             (text) => ({ status: 'extracted', extractedText: encrypt(text), extractedAt: new Date() }),
             (problem: Error) => ({ status: 'failed', error: problem.message.slice(0, 500) }),
         );
+        if (!(await stillSignedIn(this.prisma, req, userId, version))) return res.status(401).json({ message: 'Unauthenticated.' });
         const path = `cv/${userId}/${randomUUID()}`;
         await files.put(path, encryptBytes(file.buffer));
         // Reading took a while: the account, the consent and the limit are checked again under the lock.

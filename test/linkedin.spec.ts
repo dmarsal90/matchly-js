@@ -47,6 +47,14 @@ describe('exportación de LinkedIn', () => {
         expect(data.languages).toEqual([{ name: 'Spanish', code: 'es', level: 'native' }]);
     });
 
+    it('no propone nada que la confirmación rechace', () => {
+        const skills = `Name\n${Array.from({ length: 300 }, (_, i) => `Cosa ${i}`).join('\n')}\n`;
+        const data = mapExport({ skills, languages: 'Name\nSpanish\nEspañol\n', profile: `Headline,Websites\n${'a'.repeat(200)},https://${'b'.repeat(600)}\n` });
+        expect(data.skills).toHaveLength(200);
+        expect(data.languages.map((l) => l.code)).toEqual(['es', null]);
+        expect(data.profile).toMatchObject({ headline: 'a'.repeat(120), websites: [] });
+    });
+
     it('sube el ZIP, deja revisarlo y aplica titular e idiomas', async () => {
         const email = `eva-${randomUUID()}@enlace.invalid`;
         const user = await prisma.user.create({ data: { name: 'Eva', email, password: await hashPassword(password), emailVerifiedAt: new Date() } });
@@ -61,6 +69,9 @@ describe('exportación de LinkedIn', () => {
         await send(zip({ 'fotos.txt': 'x' }));
         expect(await error()).toBeTruthy();
         await send(zip({ 'Positions.csv': 'x'.repeat(6 * 1024 * 1024) }));
+        expect(await error()).toBeTruthy();
+        // Small files that add up to too much text to parse.
+        await send(zip({ 'Positions.csv': 'x'.repeat(1.5 * 1024 * 1024), 'Skills.csv': 'x'.repeat(1.5 * 1024 * 1024) }));
         expect(await error()).toBeTruthy();
         expect(await prisma.profileImport.count({ where: { userId: user.id } })).toBe(0);
 

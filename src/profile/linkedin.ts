@@ -140,7 +140,8 @@ function skillsFrom(listed: Map<string, string>, positions: Position[]) {
             usage.set(slug, used);
         }
     }
-    return [...new Set([...listed.keys(), ...usage.keys()])].map((skill) => {
+    // No more than one confirmation accepts.
+    return [...new Set([...listed.keys(), ...usage.keys()])].slice(0, 200).map((skill) => {
         const used = usage.get(skill);
         const years = used ? Math.min(25, Math.round(used.years * 2) / 2) : 0;
         const lastUsed = used?.last || null;
@@ -161,11 +162,11 @@ export function mapExport(files: Record<string, string>) {
 
     const about = rows('profile')[0] as Record<string, string> | undefined;
     const profile = about && {
-        headline: text(about.headline, 200),
+        headline: text(about.headline, 120),
         summary: text(about.summary, 3000),
         industry: text(about.industry, 100),
         location: text(about['geo location'], 120),
-        websites: [...new Set(about.websites.match(/https?:\/\/[^\s,\][]+/gi) ?? [])].slice(0, 5),
+        websites: [...new Set(about.websites.match(/https?:\/\/[^\s,\][]+/gi) ?? [])].filter((link) => link.length <= 500).slice(0, 5),
     };
     const positions: Position[] = (rows('positions') as Record<string, string>[]).flatMap((row) => {
         const title = text(row.title, 150);
@@ -178,6 +179,7 @@ export function mapExport(files: Record<string, string>) {
         if (skill && !listed.has(skill.slug)) listed.set(skill.slug, skill.label);
     }
 
+    const codes = new Set<string>();
     return {
         profile: profile && Object.values(profile).some((v) => (Array.isArray(v) ? v.length : v)) ? profile : null,
         positions,
@@ -189,7 +191,12 @@ export function mapExport(files: Record<string, string>) {
         languages: (rows('languages') as Record<string, string>[]).flatMap((row) => {
             const name = text(row.name, 60);
             const level = LEVELS.find(([pattern]) => pattern.test(row.proficiency.toLowerCase()))?.[1] ?? null;
-            return name ? [{ name, code: languageCode(name), level }] : [];
+            if (!name) return [];
+            // A second name for the same language keeps no code, so the review cannot send it twice.
+            const found = languageCode(name);
+            const code = found && !codes.has(found) ? found : null;
+            if (code) codes.add(code);
+            return [{ name, code, level }];
         }),
         certifications: (rows('certifications') as Record<string, string>[]).flatMap((row) => {
             const name = text(row.name, 200);

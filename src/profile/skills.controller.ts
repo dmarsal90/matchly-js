@@ -17,7 +17,7 @@ import { type LinkedInArchive, mapExport } from './linkedin.js';
 import { CURRENCIES, LANGUAGE_LEVELS, MAX_CV_KILOBYTES } from './options.js';
 import { detectSkills, normalizeSkill, skillLabel, skillLabels } from './skill-catalog.js';
 import { deleteSource, listingQuery, mergedSkills, refreshSearch, type SearchProfile, SOURCES, type Source, technologyNames } from './skills.js';
-import { receive } from './upload.js';
+import { receive, stillSignedIn } from './upload.js';
 import { reader } from './validate.js';
 
 interface ImportedSkill {
@@ -137,11 +137,11 @@ export class SkillsController {
         if (!/\.zip$/i.test(file.originalname) || file.buffer.subarray(0, 4).toString('latin1') !== 'PK\x03\x04') return fail('file', 'skills.errors.invalid_archive');
 
         await grantConsent(this.prisma, userId, 'linkedin_import');
-        let archive: LinkedInArchive;
-        try {
-            archive = await readFile<LinkedInArchive>(file.buffer, 'linkedin');
-        } catch (problem) {
-            const unsafe = /unsafe_archive|too long|too much memory/.test((problem as Error).message);
+        const archive = await readFile<LinkedInArchive>(file.buffer, 'linkedin').catch((problem: Error) => problem);
+        // Reading can wait behind other files: a session closed meanwhile must not be saved back.
+        if (!(await stillSignedIn(this.prisma, req, userId, version))) return res.status(401).json({ message: 'Unauthenticated.' });
+        if (archive instanceof Error) {
+            const unsafe = /unsafe_archive|too long|too much memory/.test(archive.message);
             return fail('file', `skills.errors.${unsafe ? 'unsafe_archive' : 'invalid_archive'}`);
         }
         if (!archive.names.length) return fail('file', 'skills.errors.not_a_linkedin_export');

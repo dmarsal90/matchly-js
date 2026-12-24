@@ -36,7 +36,7 @@ function docxText(content: Uint8Array): string {
 /** The LinkedIn CSVs that are wanted, as text. Nothing else is inflated and nothing touches the disk. */
 function linkedinFiles(content: Uint8Array) {
     const wanted = new Set(['profile', 'positions', 'education', 'skills', 'languages', 'certifications', 'projects']);
-    const chosen = new Map<string, string>();
+    const chosen = new Map<string, { name: string; bytes: number }>();
     const depth = (name: string) => name.split('/').length;
     let entries = 0;
     let total = 0;
@@ -50,17 +50,19 @@ function linkedinFiles(content: Uint8Array) {
                 skipped++;
                 return false;
             }
-            if (file.originalSize > 5 * 1024 * 1024) throw new Error('unsafe_archive');
             const current = chosen.get(key);
-            if (!current || depth(file.name) < depth(current)) chosen.set(key, file.name);
+            // A stored entry yields its packed size, whatever it declares.
+            if (!current || depth(file.name) < depth(current.name)) chosen.set(key, { name: file.name, bytes: Math.max(file.originalSize, file.size) });
             return false;
         },
     });
-    const names = new Set(chosen.values());
+    // Parsed outside this thread, so what gets there must be small; real exports are far below this.
+    if ([...chosen.values()].reduce((sum, file) => sum + file.bytes, 0) > 2 * 1024 * 1024) throw new Error('unsafe_archive');
+    const names = new Set([...chosen.values()].map((file) => file.name));
     const inflated = unzipSync(content, { filter: (file) => names.delete(file.name) });
     const files: Record<string, string> = {};
-    for (const [key, name] of chosen) files[key] = decode(inflated[name]);
-    return { files, names: [...chosen.values()].map((name) => name.split('/').pop()!), skipped };
+    for (const [key, { name }] of chosen) files[key] = decode(inflated[name]);
+    return { files, names: [...chosen.values()].map(({ name }) => name.split('/').pop()!), skipped };
 }
 
 function decode(bytes: Uint8Array): string {
