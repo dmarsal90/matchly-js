@@ -1,12 +1,15 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { randomUUID } from 'node:crypto';
+import { request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../src/identity/password.js';
 import { exportData, revokeConsent } from '../src/identity/privacy.js';
 import { cvText, cvType, DOCX, PDF } from '../src/profile/cv.js';
 import { normalizeSkill } from '../src/profile/skill-catalog.js';
 import { PrismaService } from '../src/shared/prisma.service.js';
+import { files } from '../src/shared/storage.js';
 import { assetVersion, browser, testApp } from './helpers.js';
 
 const password = randomUUID();
@@ -75,10 +78,40 @@ describe('lectura de CV', () => {
         await expect(cvText(bomb, DOCX)).rejects.toThrow('too large');
     });
 
+    it('corta un archivo que tarda o pide demasiada memoria, y sigue leyendo otros', async () => {
+        const huge = docx(`<w:p><w:t>${'a'.repeat(40 * 1024 * 1024)}</w:t></w:p>`);
+        await expect(cvText(huge, DOCX, { timeoutMs: 1, maxGrowthBytes: 2 ** 40 })).rejects.toThrow('too long');
+        await expect(cvText(huge, DOCX, { timeoutMs: 15_000, maxGrowthBytes: 1 })).rejects.toThrow('too much memory');
+        expect(await cvText(docx('<w:p><w:t>Ingenier&#237;a</w:t></w:p>'), DOCX)).toBe('Ingeniería');
+    });
+
     it('une las formas de escribir una habilidad', () => {
         expect(normalizeSkill(' JS ')).toMatchObject({ slug: 'javascript', label: 'JavaScript', known: true });
         expect(normalizeSkill('Cosa Rara++')).toEqual({ slug: 'cosa-raraplusplus', label: 'Cosa Rara++', known: false });
         expect(normalizeSkill('  ')).toBeNull();
+    });
+});
+
+describe('bucket de Supabase', () => {
+    afterAll(() => {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+    });
+
+    it('usa la API de Storage con la clave secreta y avisa si falla', async () => {
+        const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response('contenido'));
+        vi.stubEnv('SUPABASE_URL', 'https://proyecto.supabase.invalid/');
+        vi.stubEnv('SUPABASE_SECRET_KEY', 'clave');
+        vi.stubGlobal('fetch', fetch);
+        await files.put('cv/1/a', Buffer.from('x'));
+        expect((await files.get('cv/1/a')).toString()).toBe('contenido');
+        await files.remove(['cv/1/a']);
+        expect(fetch.mock.calls.map(([url, init]) => [init.method, url])).toEqual(
+            ['POST', 'GET', 'DELETE'].map((method) => [method, 'https://proyecto.supabase.invalid/storage/v1/object/cvs/cv/1/a']),
+        );
+        expect(fetch.mock.calls[0][1].headers).toMatchObject({ apikey: 'clave' });
+        fetch.mockResolvedValueOnce(new Response('no', { status: 403 }));
+        await expect(files.remove(['cv/1/a'])).rejects.toThrow('403');
     });
 });
 
@@ -101,7 +134,7 @@ describe('perfil', () => {
         const { user, web } = await signedIn();
         await web.send('put', '/profile', { country: 'XX', linkedin_url: 'https://evil.test/linkedin.com/', salary_min: 5, languages: [{ code: 'es', level: 'Z9' }] });
         const errors = (await web.get('/profile')).body.props.errors;
-        expect(Object.keys(errors).sort()).toEqual(['country', 'languages.0.level', 'linkedin_url', 'salary_currency', 'salary_period']);
+        expect(Object.keys(errors).sort()).toEqual(['country', 'employment_types', 'languages.0.level', 'linkedin_url', 'salary_currency', 'salary_period', 'work_modes']);
         expect(await prisma.profile.count({ where: { userId: user.id } })).toBe(0);
     });
 });
@@ -112,7 +145,7 @@ describe('CV', () => {
         await upload(web, pdf('Ingeniera'), 'mi cv ñ.pdf');
         const stored = await prisma.cvDocument.findFirstOrThrow({ where: { userId: user.id } });
         expect(stored).toMatchObject({ status: 'extracted', isPrimary: true, mimeType: PDF });
-        expect(Buffer.from(stored.content).includes('%PDF')).toBe(false);
+        expect((await files.get(stored.path)).includes('%PDF')).toBe(false);
         expect(stored.originalName).not.toContain('cv');
         expect(await prisma.consent.count({ where: { userId: user.id, purpose: 'cv_processing', revokedAt: null } })).toBe(1);
 
@@ -148,8 +181,53 @@ describe('CV', () => {
 
         await web.send('delete', `/profile/cv/${second.id}`, {}, '/profile');
         expect((await prisma.cvDocument.findUniqueOrThrow({ where: { id: first.id } })).isPrimary).toBe(true);
+        await expect(files.get(second.path)).rejects.toThrow();
         await revokeConsent(prisma, user.id, 'cv_processing');
         expect(await prisma.cvDocument.count({ where: { userId: user.id } })).toBe(0);
+        await expect(files.get(first.path)).rejects.toThrow();
+    });
+});
+
+describe('carreras', () => {
+    it('no pasa de cinco CV ni con subidas a la vez, y deja un solo principal', async () => {
+        const { user, web } = await signedIn();
+        await Promise.all(Array.from({ length: 8 }, (_, i) => upload(web, pdf(`cv ${i}`), `cv-${i}.pdf`)));
+        expect(await prisma.cvDocument.count({ where: { userId: user.id } })).toBe(5);
+        expect(await prisma.cvDocument.count({ where: { userId: user.id, isPrimary: true } })).toBe(1);
+    });
+
+    it('no guarda un CV si el consentimiento se retira mientras se lee', async () => {
+        const { user, web } = await signedIn();
+        const put = files.put;
+        const spy = vi.spyOn(files, 'put').mockImplementation(async (path, content) => {
+            await put(path, content);
+            await revokeConsent(prisma, user.id, 'cv_processing');
+        });
+        await upload(web, pdf('tarde'), 'cv.pdf');
+        spy.mockRestore();
+        expect(await prisma.cvDocument.count({ where: { userId: user.id } })).toBe(0);
+    });
+
+    it('una subida lenta no revive una sesión cerrada', async () => {
+        const { user, web } = await signedIn();
+        const port = (app.getHttpServer().listen(0).address() as AddressInfo).port;
+        const boundary = 'corte';
+        const body = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="consent"\r\n\r\n1\r\n--${boundary}--\r\n`);
+        const cookie = ['matchly_session', 'XSRF-TOKEN'].map((name) => `${name}=${encodeURIComponent(web.cookie(name)!)}`).join('; ');
+        const status = new Promise<number>((done) => {
+            const req = request(
+                { port, method: 'POST', path: '/profile/cv', headers: { cookie, 'X-XSRF-TOKEN': web.cookie('XSRF-TOKEN')!, 'Content-Type': `multipart/form-data; boundary=${boundary}`, 'Content-Length': body.length } },
+                (res) => done(res.statusCode!),
+            );
+            req.write(body.subarray(0, 10));
+            setTimeout(async () => {
+                await prisma.$executeRaw`DELETE FROM session WHERE sess->>'userId' = ${String(user.id)}`;
+                req.end(body.subarray(10));
+            }, 500);
+        });
+        expect(await status).toBe(401);
+        const rows = await prisma.$queryRaw<unknown[]>`SELECT sid FROM session WHERE sess->>'userId' = ${String(user.id)}`;
+        expect(rows).toHaveLength(0);
     });
 });
 
@@ -172,8 +250,10 @@ describe('cuestionario', () => {
 
     it('valida cada paso', async () => {
         const { web } = await signedIn();
-        await web.send('put', '/onboarding/location', { utc_offset_min: 3, utc_offset_max: 1, regions: ['MARTE'] }, '/onboarding');
+        await web.send('put', '/onboarding/location', { utc_offset_min: 3, utc_offset_max: 1, regions: ['MARTE'], work_modes: [], employment_types: [] }, '/onboarding');
         expect(Object.keys((await web.get('/onboarding')).body.props.errors).sort()).toEqual(['regions', 'utc_offset_max']);
+        await web.send('put', '/onboarding/skills', {}, '/onboarding');
+        expect((await web.get('/onboarding')).body.props.errors.skills).toBeTruthy();
         expect((await web.send('put', '/onboarding/otro', {})).status).toBe(404);
     });
 });

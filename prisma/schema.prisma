@@ -295,8 +295,8 @@ model CvDocument {
   id            Int       @id @default(autoincrement())
   userId        Int       @map("user_id")
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // The file, its name and its text are encrypted by the application.
-  content       Bytes
+  // Object key in the bucket. The file, its name and its text are encrypted by the application.
+  path          String
   originalName  String    @map("original_name")
   mimeType      String    @map("mime_type") @db.VarChar(120)
   size          Int

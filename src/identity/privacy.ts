@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
+import { withUserLock } from '../shared/user-lock.js';
 import type { PrismaService } from '../shared/prisma.service.js';
-import { profileExport } from '../profile/privacy.js';
+import { profileExport, removeCvs } from '../profile/privacy.js';
 
 export const PURPOSES = ['cv_processing', 'github_import', 'linkedin_import', 'portfolio_import', 'ai_processing', 'email_alerts'] as const;
 export const policyVersion = () => process.env.PRIVACY_POLICY_VERSION || '2026-10';
@@ -17,8 +18,8 @@ export async function grantConsent(prisma: PrismaService, userId: number, purpos
 
 // Withdrawing a consent removes what was held because of it.
 export async function revokeConsent(prisma: PrismaService, userId: number, purpose: string): Promise<void> {
-    await prisma.consent.updateMany({ where: { userId, purpose, revokedAt: null }, data: { revokedAt: new Date() } });
-    if (purpose === 'cv_processing') await prisma.cvDocument.deleteMany({ where: { userId } });
+    await withUserLock(prisma, userId, (tx) => tx.consent.updateMany({ where: { userId, purpose, revokedAt: null }, data: { revokedAt: new Date() } }));
+    if (purpose === 'cv_processing') await removeCvs(prisma, userId);
 }
 
 /** Everything held about the person, as a zip. Later phases add their own sections and files. */
@@ -49,6 +50,9 @@ export async function exportData(prisma: PrismaService, userId: number): Promise
 
 /** Removes the account and everything that hangs from it. */
 export async function deleteAccount(prisma: PrismaService, user: { id: number; email: string }): Promise<void> {
+    // Requests already under way see the new version and save nothing after this.
+    await prisma.user.updateMany({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
+    await removeCvs(prisma, user.id);
     await prisma.$transaction([
         prisma.$executeRaw`DELETE FROM session WHERE sess->>'userId' = ${String(user.id)}`,
         prisma.passwordResetToken.deleteMany({ where: { email: user.email } }),

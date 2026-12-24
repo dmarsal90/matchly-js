@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import multer from 'multer';
+import { randomUUID } from 'node:crypto';
 import { decrypt, decryptBytes, encrypt, encryptBytes } from '../identity/crypto.js';
 import { invalid, throttled, toast } from '../identity/forms.js';
 import { SignedIn, Verified } from '../identity/guards.js';
@@ -10,6 +11,8 @@ import { jobOptions } from '../jobs/job-options.js';
 import { COUNTRY_CODES } from '../ingest/countries.js';
 import { resolveLocale, trans } from '../shared/i18n.js';
 import { PrismaService } from '../shared/prisma.service.js';
+import { files } from '../shared/storage.js';
+import { withUserLock } from '../shared/user-lock.js';
 import { cvText, cvType, PDF } from './cv.js';
 import { CURRENCIES, DEALBREAKERS, LANGUAGE_LEVELS, MAX_CV_KILOBYTES, MAX_CVS, MAX_SKILLS, REGIONS, SALARY_PERIODS, STEPS } from './options.js';
 import { normalizeSkill, skillLabels } from './skill-catalog.js';
@@ -17,6 +20,7 @@ import { reader } from './validate.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_CV_KILOBYTES * 1024, files: 1, fields: 5, parts: 8 }, defParamCharset: 'utf8' }).single('file');
 const receive = (req: Request, res: Response) => new Promise<unknown>((done) => upload(req, res, done));
+const reload = (req: Request) => new Promise<boolean>((done) => req.session.reload((error) => done(!error)));
 
 const countries = (locale: string) => {
     const names = new Intl.DisplayNames([locale], { type: 'region' });
@@ -36,7 +40,7 @@ export class ProfileController {
     async edit(@Req() req: Request, @Res() res: Response) {
         const userId = req.user!.id;
         const profile = await this.prisma.profile.findUnique({ where: { userId } });
-        const documents = await this.prisma.cvDocument.findMany({ where: { userId }, orderBy: { id: 'desc' }, omit: { content: true, extractedText: true } });
+        const documents = await this.prisma.cvDocument.findMany({ where: { userId }, orderBy: { id: 'desc' }, omit: { path: true, extractedText: true } });
         await this.inertia.render(req, res, 'profile/Edit', {
             profile: {
                 headline: profile?.headline ?? null,
@@ -78,6 +82,7 @@ export class ProfileController {
     @Put('profile')
     async update(@Body() body: unknown, @Req() req: Request, @Res() res: Response) {
         const form = reader(body, resolveLocale(req));
+        form.present('languages', 'work_modes', 'employment_types');
         const phone = form.string('phone', 30, { pattern: /^\+?[0-9 ().-]{6,30}$/ });
         const linkedinUrl = form.string('linkedin_url', 255, { pattern: /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\//i });
         const portfolioUrl = form.string('portfolio_url', 255, { pattern: /^https:\/\/[^\s/]+\.[^\s/]+(\/\S*)?$/i });
@@ -119,6 +124,13 @@ export class ProfileController {
             const tooBig = (error as { code?: string }).code === 'LIMIT_FILE_SIZE';
             return fail('file', tooBig ? 'validation.max.file' : 'validation.uploaded', { max: MAX_CV_KILOBYTES });
         }
+        // A file can take minutes to arrive: the session may have ended meanwhile, and must not be saved back.
+        const version = req.user!.sessionVersion;
+        const alive = (await reload(req)) && req.session.userId === userId && (await this.prisma.user.count({ where: { id: userId, sessionVersion: version } })) === 1;
+        if (!alive) {
+            (req as { session?: unknown }).session = undefined;
+            return res.status(401).json({ message: 'Unauthenticated.' });
+        }
         const file = req.file;
         if (!file) return fail('file', 'validation.required');
         if (!['1', 'true', 'on', 'yes'].includes(String(req.body?.consent))) return fail('consent', 'validation.accepted');
@@ -132,17 +144,24 @@ export class ProfileController {
             (text) => ({ status: 'extracted', extractedText: encrypt(text), extractedAt: new Date() }),
             (problem: Error) => ({ status: 'failed', error: problem.message.slice(0, 500) }),
         );
-        await this.prisma.cvDocument.create({
-            data: {
-                userId,
-                content: new Uint8Array(encryptBytes(file.buffer)),
-                originalName: encrypt(name),
-                mimeType,
-                size: file.size,
-                isPrimary: (await this.prisma.cvDocument.count({ where: { userId, isPrimary: true } })) === 0,
-                ...read,
-            },
+        const path = `cv/${userId}/${randomUUID()}`;
+        await files.put(path, encryptBytes(file.buffer));
+        // Reading took a while: the account, the consent and the limit are checked again under the lock.
+        const saved = await withUserLock(this.prisma, userId, async (tx) => {
+            const user = await tx.user.count({ where: { id: userId, sessionVersion: version } });
+            const consent = await tx.consent.count({ where: { userId, purpose: 'cv_processing', revokedAt: null } });
+            if (!user || !consent || (await tx.cvDocument.count({ where: { userId } })) >= MAX_CVS) return false;
+            const isPrimary = (await tx.cvDocument.count({ where: { userId, isPrimary: true } })) === 0;
+            await tx.cvDocument.create({ data: { userId, path, originalName: encrypt(name), mimeType, size: file.size, isPrimary, ...read } });
+            return true;
+        }).catch(async (problem) => {
+            await files.remove([path]);
+            throw problem;
         });
+        if (!saved) {
+            await files.remove([path]);
+            return fail('file', 'http-statuses.409');
+        }
         return this.inertia.redirectBack(req, res, { flash: toast(req, 'profile.cv.uploaded') });
     }
 
@@ -151,17 +170,18 @@ export class ProfileController {
         const document = await this.find(req, id);
         res.set({ 'Content-Type': document.mimeType, 'Cache-Control': 'private, no-store' });
         res.attachment(decrypt(document.originalName));
-        res.type(document.mimeType).send(decryptBytes(document.content));
+        res.type(document.mimeType).send(decryptBytes(await files.get(document.path)));
     }
 
     @Patch('profile/cv/:cv/primary')
     async primary(@Param('cv') id: string, @Req() req: Request, @Res() res: Response) {
         const { id: cv } = await this.find(req, id);
         const userId = req.user!.id;
-        await this.prisma.$transaction([
-            this.prisma.cvDocument.updateMany({ where: { userId }, data: { isPrimary: false } }),
-            this.prisma.cvDocument.updateMany({ where: { userId, id: cv }, data: { isPrimary: true } }),
-        ]);
+        await withUserLock(this.prisma, userId, async (tx) => {
+            if (!(await tx.cvDocument.count({ where: { userId, id: cv } }))) return;
+            await tx.cvDocument.updateMany({ where: { userId }, data: { isPrimary: false } });
+            await tx.cvDocument.updateMany({ where: { userId, id: cv }, data: { isPrimary: true } });
+        });
         return this.inertia.redirectBack(req, res);
     }
 
@@ -169,11 +189,14 @@ export class ProfileController {
     async destroyCv(@Param('cv') id: string, @Req() req: Request, @Res() res: Response) {
         const document = await this.find(req, id);
         const userId = req.user!.id;
-        await this.prisma.cvDocument.deleteMany({ where: { id: document.id, userId } });
-        if (document.isPrimary) {
-            const next = await this.prisma.cvDocument.findFirst({ where: { userId }, orderBy: { id: 'desc' }, select: { id: true } });
-            if (next) await this.prisma.cvDocument.update({ where: { id: next.id }, data: { isPrimary: true } });
-        }
+        // The file first: if the bucket fails, the row stays and deleting can be tried again.
+        await files.remove([document.path]);
+        await withUserLock(this.prisma, userId, async (tx) => {
+            await tx.cvDocument.deleteMany({ where: { id: document.id, userId } });
+            if (await tx.cvDocument.count({ where: { userId, isPrimary: true } })) return;
+            const next = await tx.cvDocument.findFirst({ where: { userId }, orderBy: { id: 'desc' }, select: { id: true } });
+            if (next) await tx.cvDocument.update({ where: { id: next.id }, data: { isPrimary: true } });
+        });
         return this.inertia.redirectBack(req, res, { flash: toast(req, 'profile.cv.deleted') });
     }
 
@@ -228,6 +251,9 @@ export class ProfileController {
         let data: Record<string, unknown> = {};
         const skills = new Map<string, { source: string; skill: string; name: string; level: number; years: number | null; lastUsedYear: number | null }>();
 
+        const lists = { role: [], skills: ['skills'], languages: ['languages'], location: ['regions', 'work_modes', 'employment_types'], conditions: ['dealbreakers'] };
+        form.present(...lists[step as keyof typeof lists]);
+
         if (step === 'role') {
             data = {
                 targetRoles: form.choices('target_roles', jobOptions.role, { min: 1, max: 3 }),
@@ -274,12 +300,13 @@ export class ProfileController {
         const before = await this.prisma.profile.findUnique({ where: { userId }, select: { onboardingCompletedAt: true } });
         const next = STEPS[STEPS.indexOf(step) + 1];
         if (!next && !before?.onboardingCompletedAt) data.onboardingCompletedAt = new Date();
-        await this.prisma.$transaction([
-            ...(step === 'skills'
-                ? [this.prisma.userSkill.deleteMany({ where: { userId, source: 'declared' } }), this.prisma.userSkill.createMany({ data: [...skills.values()].map((row) => ({ userId, ...row })) })]
-                : []),
-            this.prisma.profile.upsert({ where: { userId }, create: { userId, ...data }, update: data }),
-        ]);
+        await withUserLock(this.prisma, userId, async (tx) => {
+            if (step === 'skills') {
+                await tx.userSkill.deleteMany({ where: { userId, source: 'declared' } });
+                await tx.userSkill.createMany({ data: [...skills.values()].map((row) => ({ userId, ...row })) });
+            }
+            await tx.profile.upsert({ where: { userId }, create: { userId, ...data }, update: data });
+        });
         if (next) return this.inertia.redirect(res, `/onboarding?step=${next}`);
         req.session.inertia = { flash: toast(req, before?.onboardingCompletedAt ? 'onboarding.saved' : 'onboarding.completed') };
         return this.inertia.redirect(res, '/skills');

@@ -17,6 +17,10 @@ export function reader(body: unknown, locale: Locale) {
     return {
         errors,
         fail,
+        /** Lists that replace what is stored: leaving one out is an error, not an empty list. */
+        present(...fields: string[]) {
+            for (const field of fields) if (!Array.isArray(get(field))) fail(field, 'present');
+        },
         /** Text, or null when left empty. */
         string(field: string, max: number, { required = false, pattern }: { required?: boolean; pattern?: RegExp } = {}): string | null {
             const value = get(field);
