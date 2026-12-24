@@ -50,3 +50,15 @@ export const detectSkills = (text: string): [string, number][] =>
         .map(([slug, pattern]): [string, number] => [slug, text.match(pattern)?.length ?? 0])
         .filter(([, count]) => count > 0)
         .sort((a, b) => b[1] - a[1]);
+
+const packages = data.packages as unknown as Record<string, Record<string, string>>;
+
+/** The skill a dependency stands for, if any. A trailing `*` in the catalogue matches a prefix. */
+export function packageSkill(ecosystem: string, name: string): string | null {
+    const map = packages[ecosystem] ?? {};
+    const key = name.trim().toLowerCase();
+    if (Object.hasOwn(map, key)) return map[key];
+    return Object.entries(map).find(([pattern]) => pattern.endsWith('*') && key.startsWith(pattern.slice(0, -1)))?.[1] ?? null;
+}
+
+export const isIgnoredLanguage = (language: string) => (data.ignored_languages as string[]).includes(language);
