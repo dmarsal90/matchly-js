@@ -46,6 +46,9 @@ model User {
   socialAccounts SocialAccount[]
   consents       Consent[]
   jobViews       JobView[]
+  profile        Profile?
+  cvDocuments    CvDocument[]
+  skills         UserSkill[]
 
   @@map("users")
 }
@@ -254,4 +257,73 @@ model PasswordResetToken {
   createdAt DateTime @map("created_at") @db.Timestamptz
 
   @@map("password_reset_tokens")
+}
+
+model Profile {
+  id              Int     @id @default(autoincrement())
+  userId          Int     @unique @map("user_id")
+  user            User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headline        String?
+  // Encrypted by the application.
+  phone           String?
+  country         String? @db.VarChar(2)
+  city            String?
+  githubUsername  String? @map("github_username") @db.VarChar(39)
+  linkedinUrl     String? @map("linkedin_url")
+  portfolioUrl    String? @map("portfolio_url")
+  languages       Json    @default("[]")
+  salaryMin       Int?    @map("salary_min")
+  salaryCurrency  String? @map("salary_currency") @db.VarChar(3)
+  salaryPeriod    String? @map("salary_period") @db.VarChar(8)
+  workModes       String[] @default([]) @map("work_modes")
+  employmentTypes String[] @default([]) @map("employment_types")
+
+  targetRoles           String[]  @default([]) @map("target_roles")
+  seniority             String?   @db.VarChar(16)
+  yearsExperience       Int?      @map("years_experience")
+  regions               String[]  @default([])
+  utcOffsetMin          Int?      @map("utc_offset_min")
+  utcOffsetMax          Int?      @map("utc_offset_max")
+  dealbreakers          String[]  @default([])
+  dealbreakerNotes      String?   @map("dealbreaker_notes")
+  onboardingCompletedAt DateTime? @map("onboarding_completed_at") @db.Timestamptz
+
+  @@map("profiles")
+}
+
+model CvDocument {
+  id            Int       @id @default(autoincrement())
+  userId        Int       @map("user_id")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Object key in the bucket. The file, its name and its text are encrypted by the application.
+  path          String
+  originalName  String    @map("original_name")
+  mimeType      String    @map("mime_type") @db.VarChar(120)
+  size          Int
+  isPrimary     Boolean   @default(false) @map("is_primary")
+  status        String    @default("uploaded") @db.VarChar(16)
+  extractedText String?   @map("extracted_text")
+  error         String?
+  extractedAt   DateTime? @map("extracted_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId, isPrimary])
+  @@map("cv_documents")
+}
+
+/// One row per skill and source; the merged profile is computed from these.
+model UserSkill {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @map("user_id")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source       String   @db.VarChar(16)
+  skill        String   @db.VarChar(64)
+  name         String   @db.VarChar(80)
+  level        Int?
+  years        Decimal? @db.Decimal(4, 1)
+  lastUsedYear Int?     @map("last_used_year")
+  evidence     Json?
+
+  @@unique([userId, source, skill])
+  @@map("user_skills")
 }

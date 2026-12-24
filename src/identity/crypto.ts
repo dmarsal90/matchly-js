@@ -3,19 +3,21 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, 
 // One key per purpose, all derived from APP_KEY.
 const key = (purpose: string) => createHmac('sha256', process.env.APP_KEY!).update(purpose).digest();
 
-export function encrypt(plain: string): string {
+export function encryptBytes(plain: Buffer): Buffer {
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', key('encrypt'), iv);
-    const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-    return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
+    const data = Buffer.concat([cipher.update(plain), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), data]);
 }
 
-export function decrypt(payload: string): string {
-    const raw = Buffer.from(payload, 'base64');
+export function decryptBytes(raw: Uint8Array): Buffer {
     const decipher = createDecipheriv('aes-256-gcm', key('encrypt'), raw.subarray(0, 12), { authTagLength: 16 });
     decipher.setAuthTag(raw.subarray(12, 28));
-    return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
+    return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]);
 }
+
+export const encrypt = (plain: string): string => encryptBytes(Buffer.from(plain, 'utf8')).toString('base64');
+export const decrypt = (payload: string): string => decryptBytes(Buffer.from(payload, 'base64')).toString('utf8');
 
 export const safeEqual = (a: string, b: string): boolean => {
     const [left, right] = [Buffer.from(a), Buffer.from(b)];
