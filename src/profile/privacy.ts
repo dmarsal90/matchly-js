@@ -14,12 +14,14 @@ export async function profileExport(prisma: PrismaService, userId: number) {
         files[file] = decryptBytes(await storage.get(document.path));
         cvs.push({ id: document.id, file, uploaded_at: document.createdAt, is_primary: document.isPrimary, extracted_text: document.extractedText && decrypt(document.extractedText) });
     }
+    const imports = await prisma.profileImport.findMany({ where: { userId }, orderBy: { id: 'asc' } });
     return {
         files,
         section: {
             profile: profile && { ...profile, id: undefined, userId: undefined, phone: profile.phone && decrypt(profile.phone) },
             cv_documents: cvs,
-            skills: skills.map(({ source, skill, name, level, years, lastUsedYear }) => ({ source, skill, name, level, years: years?.toNumber() ?? null, last_used_year: lastUsedYear })),
+            skills: skills.map(({ source, skill, name, level, years, lastUsedYear, evidence }) => ({ source, skill, name, level, years: years?.toNumber() ?? null, last_used_year: lastUsedYear, evidence })),
+            imports: imports.map((i) => ({ source: i.source, status: i.status, reference: i.reference, imported_at: i.createdAt, confirmed_at: i.confirmedAt, data: i.payload && (JSON.parse(decrypt(i.payload)) as unknown) })),
         },
     };
 }

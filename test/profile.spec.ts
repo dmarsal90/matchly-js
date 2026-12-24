@@ -239,7 +239,7 @@ describe('cuestionario', () => {
         await step('skills', { skills: [{ name: 'js', level: 4, years: '2.5', last_used_year: '' }, { name: 'JavaScript', level: 5 }] });
         await step('languages', { languages: [] });
         await step('location', { regions: ['EU'], utc_offset_min: 0, utc_offset_max: 2, work_modes: ['remote'], employment_types: [] });
-        expect((await step('conditions', { salary_min: null, dealbreakers: ['remote_only'], dealbreaker_notes: ' ' })).headers.location).toBe('/skills');
+        expect((await step('conditions', { salary_min: null, dealbreakers: ['remote_only'], dealbreaker_notes: ' ' })).headers.location).toBe('/profile/skills');
         const profile = await prisma.profile.findUniqueOrThrow({ where: { userId: user.id } });
         expect(profile).toMatchObject({ targetRoles: ['backend'], regions: ['EU'], dealbreakers: ['remote_only'], dealbreakerNotes: null });
         expect(profile.onboardingCompletedAt).not.toBeNull();

@@ -2,6 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { withUserLock } from '../shared/user-lock.js';
 import type { PrismaService } from '../shared/prisma.service.js';
 import { profileExport, removeCvs } from '../profile/privacy.js';
+import { CONSENT_SOURCE, deleteSource } from '../profile/skills.js';
 
 export const PURPOSES = ['cv_processing', 'github_import', 'linkedin_import', 'portfolio_import', 'ai_processing', 'email_alerts'] as const;
 export const policyVersion = () => process.env.PRIVACY_POLICY_VERSION || '2026-10';
@@ -19,6 +20,8 @@ export async function grantConsent(prisma: PrismaService, userId: number, purpos
 // Withdrawing a consent removes what was held because of it.
 export async function revokeConsent(prisma: PrismaService, userId: number, purpose: string): Promise<void> {
     await withUserLock(prisma, userId, (tx) => tx.consent.updateMany({ where: { userId, purpose, revokedAt: null }, data: { revokedAt: new Date() } }));
+    // The database first: removing files can fail when the bucket is down.
+    if (CONSENT_SOURCE[purpose]) await deleteSource(prisma, userId, CONSENT_SOURCE[purpose]);
     if (purpose === 'cv_processing') await removeCvs(prisma, userId);
 }
 

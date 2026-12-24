@@ -32,3 +32,21 @@ export function normalizeSkill(raw: string): { slug: string; label: string; know
 }
 
 export const skillLabels = () => Object.values(catalog).map((entry) => entry.label).sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }));
+
+export const skillLabel = (slug: string) => catalog[slug]?.label ?? slug;
+export const skillRoles = (slug: string): string[] => catalog[slug]?.roles ?? [];
+
+// Very short names match too much free text, unless a sign makes them unmistakable (C#, C++).
+const patterns = Object.entries(catalog).flatMap(([slug, entry]) => {
+    const terms = ((entry as Entry & { detect?: string[] }).detect ?? [entry.label, ...(entry.aliases ?? [])]).filter((term) => term.length > 2 || /[#+]/.test(term));
+    if (!terms.length) return [];
+    const either = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    return [[slug, new RegExp(`(?<![\\p{L}\\p{N}_+#./-])(?:${either})(?![\\p{L}\\p{N}_+#]|\\.[\\p{L}\\p{N}])`, 'giu')] as const];
+});
+
+/** Known skills named in a text, the most mentioned first. */
+export const detectSkills = (text: string): [string, number][] =>
+    patterns
+        .map(([slug, pattern]): [string, number] => [slug, text.match(pattern)?.length ?? 0])
+        .filter(([, count]) => count > 0)
+        .sort((a, b) => b[1] - a[1]);
