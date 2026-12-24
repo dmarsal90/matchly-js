@@ -1,6 +1,5 @@
 import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import multer from 'multer';
 import { randomUUID } from 'node:crypto';
 import { decrypt, decryptBytes, encrypt, encryptBytes } from '../identity/crypto.js';
 import { invalid, throttled, toast } from '../identity/forms.js';
@@ -17,11 +16,8 @@ import { cvText, cvType, PDF } from './cv.js';
 import { CURRENCIES, DEALBREAKERS, LANGUAGE_LEVELS, MAX_CV_KILOBYTES, MAX_CVS, MAX_SKILLS, REGIONS, SALARY_PERIODS, STEPS } from './options.js';
 import { normalizeSkill, skillLabels } from './skill-catalog.js';
 import { refreshSearch } from './skills.js';
+import { receive } from './upload.js';
 import { reader } from './validate.js';
-
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_CV_KILOBYTES * 1024, files: 1, fields: 5, parts: 8 }, defParamCharset: 'utf8' }).single('file');
-const receive = (req: Request, res: Response) => new Promise<unknown>((done) => upload(req, res, done));
-const reload = (req: Request) => new Promise<boolean>((done) => req.session.reload((error) => done(!error)));
 
 const countries = (locale: string) => {
     const names = new Intl.DisplayNames([locale], { type: 'region' });
@@ -121,21 +117,10 @@ export class ProfileController {
         const fail = (field: string, key: string, values: Record<string, string | number> = {}) =>
             invalid(this.inertia, req, res, { [field]: trans(locale, key, { attribute: field, ...values }) });
 
-        const error = await receive(req, res);
-        if (error) {
-            const tooBig = (error as { code?: string }).code === 'LIMIT_FILE_SIZE';
-            return fail('file', tooBig ? 'validation.max.file' : 'validation.uploaded', { max: MAX_CV_KILOBYTES });
-        }
-        // A file can take minutes to arrive: the session may have ended meanwhile, and must not be saved back.
-        const version = req.user!.sessionVersion;
-        const alive = (await reload(req)) && req.session.userId === userId && (await this.prisma.user.count({ where: { id: userId, sessionVersion: version } })) === 1;
-        if (!alive) {
-            (req as { session?: unknown }).session = undefined;
-            return res.status(401).json({ message: 'Unauthenticated.' });
-        }
-        const file = req.file;
-        if (!file) return fail('file', 'validation.required');
-        if (!['1', 'true', 'on', 'yes'].includes(String(req.body?.consent))) return fail('consent', 'validation.accepted');
+        const { gone, rule, consent, version, file } = await receive(this.prisma, req, res);
+        if (gone) return res.status(401).json({ message: 'Unauthenticated.' });
+        if (rule || !file) return fail('file', rule ?? 'validation.required', { max: MAX_CV_KILOBYTES });
+        if (!consent) return fail('consent', 'validation.accepted');
         const name = file.originalname.replace(/^.*[/\\]/, '').replaceAll('\0', '').slice(-255);
         const mimeType = cvType(file.buffer, name);
         if (!mimeType) return fail('file', 'profile.cv.invalid_file');
