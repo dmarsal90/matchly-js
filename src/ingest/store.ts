@@ -30,11 +30,14 @@ export async function upsert(prisma: PrismaService, sourceId: number, jobs: Job[
         }
         const reopen = known.status === 'closed' && known.closeReason === 'removed_from_source';
         const changed = known.contentHash !== data.contentHash;
+        // What was published clean goes back to review when new content looks like a scam.
+        const flag = data.flagReasons.length > 0 && (reopen || (changed && known.status === 'open'));
         await prisma.jobListing.update({
             where: { id: known.id },
             data: {
                 ...data,
                 ...(reopen && { status: 'open', closeReason: null, closedAt: null }),
+                ...(flag && { status: 'flagged' }),
                 ...(options.length && { applyOptions: { deleteMany: {}, create: options } }),
             },
         });

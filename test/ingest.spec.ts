@@ -70,6 +70,26 @@ describe('ingesta', () => {
         expect((await job('10', 'dos')).status).toBe('flagged');
     });
 
+    it('una oferta publicada que se vuelve sospechosa deja de verse', async () => {
+        const base: Item[] = [{ id: '1', title: 'Uno' }, { id: '2', title: 'Dos' }, { id: '3', title: 'Tres' }];
+        let items = base;
+        const source = fake('uno', () => items);
+        await ingest(prisma, source);
+        items = [{ ...base[0], text: 'Pay a training fee' }, base[1], { ...base[2], url: 'https://otro.example.com/3' }];
+        expect(await ingest(prisma, source)).toMatchObject({ updated: 2, flagged: 1 });
+        expect(await job('1')).toMatchObject({ status: 'flagged', flagReasons: ['upfront_payment'] });
+        // Once someone approves it, the same content stays approved.
+        await prisma.jobListing.update({ where: { id: (await job('1')).id }, data: { status: 'open' } });
+        await ingest(prisma, source);
+        expect((await job('1')).status).toBe('open');
+        // Gone and back with something suspicious: not reopened as it was.
+        items = [base[0]];
+        await ingest(prisma, source);
+        items = [base[0], { ...base[1], text: 'Pay a training fee' }];
+        await ingest(prisma, source);
+        expect(await job('2')).toMatchObject({ status: 'flagged', closeReason: null, closedAt: null });
+    });
+
     it('no cierra nada tras un fallo parcial, una búsqueda o una respuesta vacía', async () => {
         await ingest(prisma, fake('uno', () => [{ id: '1', title: 'Uno' }]));
         const other = [{ id: '2', title: 'Dos' }];

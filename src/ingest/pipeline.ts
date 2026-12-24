@@ -62,7 +62,7 @@ export function toJob(source: Source, raw: Raw, cutoff: Date) {
     data.tags = data.tags.map((tag) => tag.replaceAll('\0', ''));
     return {
         externalId: raw.id.slice(0, 500),
-        data: { ...data, contentHash: createHash('sha256').update([data.title, data.company, data.description, data.location ?? '', data.tags.join(',')].join('\x1f')).digest('hex') },
+        data: { ...data, contentHash: createHash('sha256').update([data.title, data.company, data.description, data.location ?? '', data.tags.join(','), data.applyUrl].join('\x1f')).digest('hex') },
         applyOptions: (draft.applyOptions ?? []).filter((option) => usable(option.url)),
     };
 }
