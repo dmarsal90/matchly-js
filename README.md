@@ -17,7 +17,7 @@ npm run build
 npm start                 # http://localhost:3000
 ```
 
-Correo: sin `RESEND_API_KEY` ni `MAILPIT_URL`, en local los mensajes (con sus enlaces) salen por la consola.
+Correo: sin `RESEND_API_KEY`, `BREVO_API_KEY` ni `MAILPIT_URL`, en local los mensajes (con sus enlaces) salen por la consola.
 
 ## Desplegar gratis (Render + Supabase)
 
@@ -34,7 +34,9 @@ Los planes gratuitos cambian: compruébalos antes de empezar.
    - `DATABASE_URL=<cadena del pooler>?sslmode=verify-full&sslrootcert=/etc/secrets/prod-ca-2021.crt`
    - `SUPABASE_URL`, `SUPABASE_SECRET_KEY`
    - `CRON_SECRET`: 32 caracteres o más.
-   - `RESEND_API_KEY` y `MAIL_FROM` (con un dominio verificado en Resend; sin él, no se pueden confirmar cuentas de otras personas).
+   - Correo, una de las dos (sin ella no se pueden confirmar cuentas):
+     - **Brevo, sin dominio propio**: verifica tu dirección en *Senders*, pon `BREVO_API_KEY` y `MAIL_FROM=Matchly <tu@correo>`. Unos 300 correos al día en el plan gratuito. Con un Gmail o similar, Brevo cambia el remitente por uno de sus dominios y es más fácil caer en spam.
+     - **Resend, con dominio propio**: verifica el dominio y pon `RESEND_API_KEY` y `MAIL_FROM`.
    - Opcionales: claves de IA, Google, GitHub y fuentes de ofertas (ver [.env.example](.env.example)).
 4. **Tareas programadas**: en GitHub, *Settings → Secrets → Actions*, añade `APP_URL` y `CRON_SECRET` con los mismos valores. GitHub pausa los horarios de un repositorio público tras 60 días sin actividad; se reactivan en la pestaña *Actions*.
 5. **Tu cuenta de administrador**: regístrate en la web y ejecuta en tu equipo, con la `DATABASE_URL` de Supabase (y la ruta local del certificado): `npm run users:admin grant tu@correo`. Añade `verify` al final si todavía no tienes correo configurado.
