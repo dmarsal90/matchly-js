@@ -1,22 +1,51 @@
-import { Controller, Get, NotFoundException, Param, Req, Res } from '@nestjs/common';
+import { Controller, Get, Logger, NotFoundException, Param, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { InertiaService } from '../inertia/inertia.service.js';
 import { paginate, parsePage } from '../shared/paginate.js';
+import { openListings, requirementsOf, scoreJob } from '../matching/matches.js';
+import type { MatchResult } from '../matching/scorer.js';
+import { verdict } from '../matching/verdict.js';
+import { listingQuery, type SearchProfile } from '../profile/skills.js';
 import { PrismaService } from '../shared/prisma.service.js';
-import { applyOptions, ghostCheck, noRequirements, salaryBenchmark } from './detail.js';
+import { applyOptions, ghostCheck, salaryBenchmark } from './detail.js';
 import { parseFilters } from './filters.js';
 import { jobOptions } from './job-options.js';
 import { jobResource, slug, withSource } from './resource.js';
 import { groupCounts, places, popularTags, remember, searchIds, visible } from './search.js';
 
-/** Signed-in extras; matching and AI arrive in later phases. */
-const viewerState = async (prisma: PrismaService, userId: number) => ({
-    onboarding_completed: (await prisma.profile.count({ where: { userId, onboardingCompletedAt: { not: null } } })) > 0,
-    search_query: null,
-    has_matches: false,
-    quick_apply: { ai_available: false, ai_consented: false },
-    email_alerts: (await prisma.consent.count({ where: { userId, purpose: 'email_alerts', revokedAt: null } })) > 0,
-});
+/** Signed-in extras; AI arrives later. */
+const viewerState = async (prisma: PrismaService, userId: number) => {
+    const profile = await prisma.profile.findUnique({ where: { userId } });
+    const search = profile?.searchProfile ? listingQuery(profile.searchProfile as unknown as SearchProfile) : null;
+    return {
+        onboarding_completed: Boolean(profile?.onboardingCompletedAt),
+        search_query: search && Object.keys(search).length ? search : null,
+        has_matches: (await prisma.jobMatch.count({ where: { userId }, take: 1 })) > 0,
+        quick_apply: { ai_available: false, ai_consented: false },
+        email_alerts: (await prisma.consent.count({ where: { userId, purpose: 'email_alerts', revokedAt: null } })) > 0,
+    };
+};
+
+/** Why postings were left out of the recommended tab. */
+async function ineligibleSummary(prisma: PrismaService, userId: number) {
+    const rows = await prisma.jobMatch.groupBy({ by: ['ineligibleReason'], where: { userId, eligible: false, job: openListings() }, _count: true });
+    const reasons = Object.fromEntries(rows.sort((a, b) => b._count - a._count).map((row) => [row.ineligibleReason ?? '', row._count]));
+    return { total: rows.reduce((sum, row) => sum + row._count, 0), reasons };
+}
+
+/** The stored match of one posting, scored on the spot the first time it is seen. */
+async function matchOf(prisma: PrismaService, userId: number, jobId: number, open: boolean, stale: boolean) {
+    const find = () => prisma.jobMatch.findUnique({ where: { userId_jobListingId: { userId, jobListingId: jobId } } });
+    let match = await find();
+    if (!match && open) {
+        // The page is shown without a score rather than not at all.
+        await scoreJob(prisma, userId, jobId).catch((error: unknown) => new Logger('Matching').error(`score of job ${jobId} failed: ${(error as Error).name}`));
+        match = await find();
+    }
+    if (!match) return null;
+    const result = match.result as unknown as MatchResult;
+    return { ...result, verdict: verdict(result, stale), computed_at: match.computedAt.toISOString() };
+}
 
 // Public on purpose: job listings are never gated behind sign-up.
 @Controller()
@@ -29,25 +58,28 @@ export class JobsController {
     @Get('jobs')
     async index(@Req() req: Request, @Res() res: Response) {
         const perPageDefault = Number(process.env.JOBS_PER_PAGE) || 20;
-        const filters = parseFilters(req.query, perPageDefault);
+        const viewerId = req.user?.id;
+        const filters = parseFilters(req.query, perPageDefault, Boolean(viewerId));
         const page = parsePage(req.query.page);
-        const groups = await groupCounts(this.prisma, filters);
-        const { ids, total } = await searchIds(this.prisma, filters, page, groups);
-        const [rows, seen, sources, tag, cities] = await Promise.all([
+        const groups = await groupCounts(this.prisma, filters, viewerId);
+        const { ids, total } = await searchIds(this.prisma, filters, page, groups, viewerId);
+        const [rows, seen, matches, sources, tag, cities] = await Promise.all([
             this.prisma.jobListing.findMany({ where: { id: { in: ids } }, include: withSource }),
             req.user ? this.prisma.jobView.findMany({ where: { userId: req.user.id, jobListingId: { in: ids } } }) : [],
+            viewerId ? this.prisma.jobMatch.findMany({ where: { userId: viewerId, jobListingId: { in: ids } } }) : [],
             this.prisma.source.findMany({ where: { enabled: true }, orderBy: { name: 'asc' }, select: { key: true, name: true } }),
             popularTags(this.prisma),
             places(this.prisma),
         ]);
         const viewed = new Set(seen.map((view) => view.jobListingId));
         const byId = new Map(rows.map((row) => [row.id, row]));
+        const scored = new Map(matches.map((match) => [match.jobListingId, match]));
 
         await this.inertia.render(req, res, 'jobs/Index', {
-            jobs: paginate(ids.map((id) => jobResource(byId.get(id)!, viewed.has(id))), total, page, filters.per_page),
+            jobs: paginate(ids.map((id) => jobResource(byId.get(id)!, viewed.has(id), false, scored.get(id))), total, page, filters.per_page),
             groups,
             filters,
-            ineligible: null,
+            ineligible: viewerId && filters.tab ? await ineligibleSummary(this.prisma, viewerId) : null,
             options: { ...jobOptions, default_per_page: perPageDefault, source: sources, tag, places: cities },
             viewer: req.user ? await viewerState(this.prisma, req.user.id) : null,
         });
@@ -66,15 +98,18 @@ export class JobsController {
             await this.prisma.jobView.upsert({ where: { userId_jobListingId: key }, create: { ...key, viewedAt: new Date() }, update: { viewedAt: new Date() } });
         }
         const open = job.status === 'open';
+        const ghost = open ? await ghostCheck(this.prisma, job) : null;
+        const requirements = await requirementsOf(this.prisma, job);
+        const match = req.user ? await matchOf(this.prisma, req.user.id, job.id, open, ghost !== null) : null;
         await this.inertia.render(req, res, 'jobs/Show', {
-            job: jobResource(job, Boolean(req.user), true),
+            job: jobResource(job, Boolean(req.user), true, match),
             isOpen: open,
             applyOptions: await applyOptions(this.prisma, job),
             salaryBenchmark: await salaryBenchmark(this.prisma, job),
             followedCompanyId: null,
-            requirements: noRequirements,
-            match: null,
-            ghost: open ? await ghostCheck(this.prisma, job) : null,
+            requirements,
+            match,
+            ghost,
             companyNotes: [],
             quickApply: req.user ? { ai_available: false, ai_consented: false, packages: 0, latest_package_id: null } : null,
         });

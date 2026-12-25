@@ -46,6 +46,7 @@ model User {
   socialAccounts SocialAccount[]
   consents       Consent[]
   jobViews       JobView[]
+  jobMatches     JobMatch[]
   profile        Profile?
   cvDocuments    CvDocument[]
   skills         UserSkill[]
@@ -139,6 +140,10 @@ model JobListing {
   @@index([canonicalUrl], type: Hash)
   @@index([countryCode, city])
   @@index([tags], type: Gin)
+  // What the posting asks for, read from its text.
+  requirements Json?
+  matches      JobMatch[]
+
   @@index([allowedRegions], type: Gin)
   @@index([searchVector], type: Gin, map: "job_listings_search_vector_gin")
   @@map("job_listings")
@@ -346,4 +351,22 @@ model ProfileImport {
 
   @@index([userId, source, status])
   @@map("profile_imports")
+}
+
+model JobMatch {
+  id               Int        @id @default(autoincrement())
+  userId           Int        @map("user_id")
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobListingId     Int        @map("job_listing_id")
+  job              JobListing @relation(fields: [jobListingId], references: [id], onDelete: Cascade)
+  score            Int        @db.SmallInt
+  level            String     @db.VarChar(8)
+  eligible         Boolean
+  ineligibleReason String?    @map("ineligible_reason") @db.VarChar(32)
+  result           Json
+  computedAt       DateTime   @map("computed_at") @db.Timestamptz
+
+  @@unique([userId, jobListingId])
+  @@index([userId, eligible, score])
+  @@map("job_matches")
 }

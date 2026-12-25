@@ -15,6 +15,7 @@ import { InertiaService } from './inertia/inertia.service.js';
 import { readManifest } from './inertia/root.js';
 import { ProfileController } from './profile/profile.controller.js';
 import { SkillsController } from './profile/skills.controller.js';
+import { MarketController } from './matching/market.controller.js';
 import { PagesController } from './pages/pages.controller.js';
 import { PrismaService } from './shared/prisma.service.js';
 import { sharedProps } from './shared/shared-props.js';
@@ -41,7 +42,7 @@ const csrfProvider = {
 
 @Module({
     imports: [SharedModule],
-    controllers: [PagesController, AuthController, PasswordController, TwoFactorController, PasskeyController, OAuthController, SettingsController, JobsController, ProfileController, SkillsController],
+    controllers: [PagesController, AuthController, PasswordController, TwoFactorController, PasskeyController, OAuthController, SettingsController, JobsController, ProfileController, SkillsController, MarketController],
     providers: [csrfProvider, { provide: APP_FILTER, useClass: HaltFilter }],
 })
 export class AppModule {}

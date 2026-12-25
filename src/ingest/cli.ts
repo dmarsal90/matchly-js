@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { forget } from '../jobs/search.js';
+import { scoreEveryone } from '../matching/matches.js';
 import { PrismaService } from '../shared/prisma.service.js';
 import { checkLinks, closeExpired, ingest, waiting } from './run.js';
 import { allSources, enabled } from './sources/index.js';
@@ -34,6 +35,7 @@ try {
                 }
             }),
         );
+        console.log(`scored for ${await scoreEveryone(prisma)} users`);
     } else throw new Error('Say ingest, close-expired or check-links.');
 } finally {
     forget();

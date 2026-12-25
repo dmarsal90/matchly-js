@@ -68,6 +68,7 @@ export interface SearchProfile {
 }
 
 const ANNUAL: Record<string, number> = { hour: 2080, day: 260, week: 52, month: 12, year: 1 };
+export const annualSalary = (amount: number | null, period: string | null) => (amount ? amount * (ANNUAL[period ?? 'year'] ?? 1) : null);
 
 function inferRoles(skills: MergedSkill[]): string[] {
     const scores = new Map<string, number>();
@@ -93,7 +94,7 @@ export function suggestSearch(
         seniorities: [],
         work_modes: profile.workModes,
         employment_types: profile.employmentTypes,
-        salary_min: profile.salaryMin ? profile.salaryMin * (ANNUAL[profile.salaryPeriod ?? 'year'] ?? 1) : null,
+        salary_min: annualSalary(profile.salaryMin, profile.salaryPeriod),
         salary_currency: profile.salaryMin === null ? null : profile.salaryCurrency,
         edited: false,
     };
@@ -136,6 +137,8 @@ export async function deleteSource(prisma: PrismaService, userId: number, source
     const [imports, skills] = await withUserLock(prisma, userId, async (tx) => [
         await tx.profileImport.deleteMany({ where: { userId, source } }),
         await tx.userSkill.deleteMany({ where: { userId, source } }),
+        // Scores quote those skills; they are calculated again afterwards.
+        await tx.jobMatch.deleteMany({ where: { userId } }),
     ]);
     if (imports.count + skills.count > 0) await refreshSearch(prisma, userId);
 }
