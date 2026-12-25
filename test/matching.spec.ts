@@ -3,8 +3,10 @@ import { unzipSync } from 'fflate';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hashPassword } from '../src/identity/password.js';
-import { deleteAccount, exportData } from '../src/identity/privacy.js';
+import { deleteAccount, exportData, revokeConsent } from '../src/identity/privacy.js';
 import { matchingIdle, scoreEveryone } from '../src/matching/matches.js';
+import { jobOptions } from '../src/jobs/job-options.js';
+import { ROLE_CATEGORY } from '../src/matching/scorer.js';
 import { inRegion } from '../src/matching/regions.js';
 import { extractRequirements, type Job } from '../src/matching/requirements.js';
 import { PrismaService } from '../src/shared/prisma.service.js';
@@ -108,6 +110,21 @@ describe('compatibilidad', () => {
 
         expect(await scoreEveryone(prisma)).toBeGreaterThanOrEqual(1);
         await deleteAccount(prisma, user);
+        expect(await prisma.jobMatch.count({ where: { userId: user.id } })).toBe(0);
+    });
+
+    it('cada rol tiene su familia', () => {
+        expect(jobOptions.role.filter((role) => !ROLE_CATEGORY[role])).toEqual([]);
+    });
+
+    it('retirar un consentimiento borra las puntuaciones, y la ficha puntúa sola', async () => {
+        const { user, web } = await signedIn();
+        await prisma.userSkill.create({ data: { userId: user.id, source: 'github', skill: 'php', name: 'PHP', level: 3 } });
+        await prisma.consent.create({ data: { userId: user.id, purpose: 'github_import', policyVersion: 'x', grantedAt: new Date() } });
+        const job = await prisma.jobListing.findFirstOrThrow({ where: { sourceId, externalId: 'php' } });
+        expect((await web.get(`/jobs/${job.id}`)).body.props.match.matched_skills[0]).toMatchObject({ skill: 'php' });
+
+        await revokeConsent(prisma, user.id, 'github_import');
         expect(await prisma.jobMatch.count({ where: { userId: user.id } })).toBe(0);
     });
 

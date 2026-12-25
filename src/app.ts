@@ -69,7 +69,8 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
     app.use((req: Request, res: Response, next: NextFunction) => {
         const userId = req.user?.id;
         if (userId && req.method !== 'GET' && /^\/(profile|skills|onboarding|settings)(\/|\?|$)/i.test(req.originalUrl)) {
-            res.on('finish', () => {
+            // 'close' also fires when the client leaves before the answer.
+            res.on('close', () => {
                 if (res.statusCode < 400) recalculate(prisma, userId);
             });
         }

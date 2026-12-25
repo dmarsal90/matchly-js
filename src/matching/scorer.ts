@@ -44,11 +44,13 @@ const UNKNOWN = 0.5;
 const SENIORITY = ['intern', 'junior', 'mid', 'senior', 'lead', 'manager', 'director', 'executive'];
 const SENIORITY_YEARS = [0, 1, 3, 5, 7, 7, 10, 12];
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'native'];
-const CATEGORIES: Record<string, string> = {
-    frontend: 'software', backend: 'software', fullstack: 'software', mobile: 'software', qa: 'software', devops: 'devops',
-    data_engineering: 'data', data_science: 'data', data_analyst: 'data', machine_learning: 'data', security: 'security', design: 'design',
-    product: 'management', project_management: 'management', engineering_management: 'management', marketing: 'marketing', sales: 'sales',
-    customer_support: 'support', writing: 'writing', recruiting: 'hr', finance: 'finance', operations: 'operations',
+// Roles in the same family count as half a fit; every role of job-options.ts has one.
+export const ROLE_CATEGORY: Record<string, string> = {
+    frontend: 'software_development', backend: 'software_development', fullstack: 'software_development', mobile: 'software_development',
+    engineering_manager: 'software_development', devops: 'devops', data_engineer: 'data', data_scientist: 'data', data_analyst: 'data',
+    machine_learning: 'data', qa: 'qa', security: 'security', designer: 'design', product_manager: 'product', project_manager: 'product',
+    marketing: 'marketing', sales: 'sales', customer_support: 'customer_support', content_writer: 'writing', recruiter: 'human_resources',
+    finance: 'finance', operations: 'operations',
 };
 
 const average = (values: number[]) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
@@ -93,7 +95,7 @@ export function score(candidate: Candidate, job: Job, requirements: Requirements
     const experienceRatio = need === null ? (have !== null ? 1 : UNKNOWN) : have === null ? UNKNOWN : need === 0 ? 1 : Math.min(1, have / need);
 
     // Role and seniority.
-    const role = !job.role || !candidate.roles.length ? null : candidate.roles.includes(job.role) ? 1 : candidate.roles.some((r) => CATEGORIES[r] === CATEGORIES[job.role!]) ? 0.5 : 0;
+    const role = !job.role || !candidate.roles.length ? null : candidate.roles.includes(job.role) ? 1 : candidate.roles.some((r) => ROLE_CATEGORY[r] === ROLE_CATEGORY[job.role!]) ? 0.5 : 0;
     const gap = seniority && candidate.seniority ? Math.abs(SENIORITY.indexOf(seniority) - SENIORITY.indexOf(candidate.seniority)) : null;
     const level = gap === null ? null : ([1, 0.6, 0.2][gap] ?? 0);
     const roleKnown = role !== null || level !== null;

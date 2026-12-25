@@ -5,6 +5,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { maxAgeDays } from '../jobs/search.js';
 import { annualSalary, mergedSkills, type SearchProfile } from '../profile/skills.js';
 import type { PrismaService } from '../shared/prisma.service.js';
+import { withUserLock } from '../shared/user-lock.js';
 import { extractRequirements, type Job, type Requirements } from './requirements.js';
 import { type Candidate, score } from './scorer.js';
 
@@ -59,7 +60,8 @@ const snapshot = (job: Listing): Job => ({
 export async function requirementsOf(prisma: PrismaService, job: Listing): Promise<Requirements> {
     if (job.requirements) return job.requirements as unknown as Requirements;
     const requirements = extractRequirements(snapshot(job));
-    await prisma.jobListing.updateMany({ where: { id: job.id }, data: { requirements: requirements as unknown as Prisma.InputJsonValue } });
+    // Only onto the text it was read from: an ingestion may have changed it meanwhile.
+    await prisma.jobListing.updateMany({ where: { id: job.id, contentHash: job.contentHash, requirements: { equals: Prisma.DbNull } }, data: { requirements: requirements as unknown as Prisma.InputJsonValue } });
     return requirements;
 }
 
@@ -93,19 +95,28 @@ async function scoreNow(prisma: PrismaService, userId: number, jobIds?: number[]
                 computedAt,
             });
         }
-        await prisma.$transaction([
-            prisma.jobMatch.deleteMany({ where: { userId, jobListingId: { in: jobs.map((job) => job.id) } } }),
-            prisma.jobMatch.createMany({ data: rows, skipDuplicates: true }),
-        ]);
+        // Under the user's lock: an account being deleted, a consent just withdrawn or a newer
+        // run (this process or the ingestion's) must not be written over.
+        const current = await withUserLock(prisma, userId, async (tx) => {
+            if (!(await tx.user.count({ where: { id: userId } }))) return false;
+            if (await tx.consent.count({ where: { userId, revokedAt: { gte: computedAt } } })) return false;
+            await tx.jobMatch.deleteMany({ where: { userId, jobListingId: { in: jobs.map((job) => job.id) }, computedAt: { lte: computedAt } } });
+            await tx.jobMatch.createMany({ data: rows, skipDuplicates: true });
+            return true;
+        });
+        if (!current) return;
     }
     if (!jobIds) await prisma.jobMatch.deleteMany({ where: { userId, computedAt: { lt: computedAt } } });
 }
 
 const running = new Map<number, Promise<void>>();
 
+/** One posting right now, without waiting for a run over all of them. */
+export const scoreJob = (prisma: PrismaService, userId: number, jobId: number) => scoreNow(prisma, userId, [jobId]);
+
 /** Scores for one person, one run at a time so an older profile never wins over a newer one. */
-export function scoreUser(prisma: PrismaService, userId: number, jobIds?: number[]): Promise<void> {
-    const next = (running.get(userId) ?? Promise.resolve()).then(() => scoreNow(prisma, userId, jobIds));
+function scoreUser(prisma: PrismaService, userId: number): Promise<void> {
+    const next = (running.get(userId) ?? Promise.resolve()).then(() => scoreNow(prisma, userId));
     const settled = next.catch(() => {});
     running.set(userId, settled);
     void settled.then(() => {
@@ -114,6 +125,7 @@ export function scoreUser(prisma: PrismaService, userId: number, jobIds?: number
     return next;
 }
 
+const failed = (userId: number, error: unknown) => new Logger('Matching').error(`scores of user ${userId} failed: ${(error as Error).name}`);
 const waiting = new Set<number>();
 
 /** In the background, for after a change to the profile. Changes made while one waits share it. */
@@ -122,7 +134,7 @@ export function recalculate(prisma: PrismaService, userId: number): void {
     waiting.add(userId);
     const before = running.get(userId) ?? Promise.resolve();
     void before.then(() => waiting.delete(userId));
-    scoreUser(prisma, userId).catch((error: unknown) => new Logger('Matching').error(`scores of user ${userId} failed: ${(error as Error).name}`));
+    scoreUser(prisma, userId).catch((error: unknown) => failed(userId, error));
 }
 /** For tests: resolves when no run is left. */
 export const matchingIdle = async () => {
@@ -136,6 +148,7 @@ export async function scoreEveryone(prisma: PrismaService): Promise<number> {
         where: { emailVerifiedAt: { not: null }, OR: [{ profile: { onboardingCompletedAt: { not: null } } }, { skills: { some: {} } }] },
         select: { id: true },
     });
-    for (const user of users) await scoreUser(prisma, user.id);
+    // One person's failure does not leave the rest unscored.
+    for (const user of users) await scoreUser(prisma, user.id).catch((error: unknown) => failed(user.id, error));
     return users.length;
 }

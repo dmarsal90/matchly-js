@@ -137,6 +137,8 @@ export async function deleteSource(prisma: PrismaService, userId: number, source
     const [imports, skills] = await withUserLock(prisma, userId, async (tx) => [
         await tx.profileImport.deleteMany({ where: { userId, source } }),
         await tx.userSkill.deleteMany({ where: { userId, source } }),
+        // Scores quote those skills; they are calculated again afterwards.
+        await tx.jobMatch.deleteMany({ where: { userId } }),
     ]);
     if (imports.count + skills.count > 0) await refreshSearch(prisma, userId);
 }

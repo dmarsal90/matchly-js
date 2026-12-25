@@ -1,11 +1,11 @@
-import { Controller, Get, NotFoundException, Param, Req, Res } from '@nestjs/common';
+import { Controller, Get, Logger, NotFoundException, Param, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { InertiaService } from '../inertia/inertia.service.js';
 import { paginate, parsePage } from '../shared/paginate.js';
-import { openListings, requirementsOf, scoreUser } from '../matching/matches.js';
+import { openListings, requirementsOf, scoreJob } from '../matching/matches.js';
 import type { MatchResult } from '../matching/scorer.js';
 import { verdict } from '../matching/verdict.js';
-import type { SearchProfile } from '../profile/skills.js';
+import { listingQuery, type SearchProfile } from '../profile/skills.js';
 import { PrismaService } from '../shared/prisma.service.js';
 import { applyOptions, ghostCheck, salaryBenchmark } from './detail.js';
 import { parseFilters } from './filters.js';
@@ -13,29 +13,13 @@ import { jobOptions } from './job-options.js';
 import { jobResource, slug, withSource } from './resource.js';
 import { groupCounts, places, popularTags, remember, searchIds, visible } from './search.js';
 
-/** Listing query behind "use my search". */
-function listingQuery(search: SearchProfile | null) {
-    if (!search) return null;
-    const salary = search.salary_min !== null;
-    const query = Object.fromEntries(
-        Object.entries({
-            role: search.roles.join(','),
-            seniority: search.seniorities.join(','),
-            work_mode: search.work_modes.join(','),
-            type: search.employment_types.join(','),
-            salary_min: salary ? String(search.salary_min) : '',
-            currency: salary ? (search.salary_currency ?? '') : '',
-        }).filter(([, value]) => value),
-    );
-    return Object.keys(query).length ? query : null;
-}
-
 /** Signed-in extras; AI arrives later. */
 const viewerState = async (prisma: PrismaService, userId: number) => {
     const profile = await prisma.profile.findUnique({ where: { userId } });
+    const search = profile?.searchProfile ? listingQuery(profile.searchProfile as unknown as SearchProfile) : null;
     return {
         onboarding_completed: Boolean(profile?.onboardingCompletedAt),
-        search_query: listingQuery((profile?.searchProfile ?? null) as SearchProfile | null),
+        search_query: search && Object.keys(search).length ? search : null,
         has_matches: (await prisma.jobMatch.count({ where: { userId }, take: 1 })) > 0,
         quick_apply: { ai_available: false, ai_consented: false },
         email_alerts: (await prisma.consent.count({ where: { userId, purpose: 'email_alerts', revokedAt: null } })) > 0,
@@ -54,7 +38,8 @@ async function matchOf(prisma: PrismaService, userId: number, jobId: number, ope
     const find = () => prisma.jobMatch.findUnique({ where: { userId_jobListingId: { userId, jobListingId: jobId } } });
     let match = await find();
     if (!match && open) {
-        await scoreUser(prisma, userId, [jobId]);
+        // The page is shown without a score rather than not at all.
+        await scoreJob(prisma, userId, jobId).catch((error: unknown) => new Logger('Matching').error(`score of job ${jobId} failed: ${(error as Error).name}`));
         match = await find();
     }
     if (!match) return null;

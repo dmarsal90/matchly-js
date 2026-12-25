@@ -19,7 +19,11 @@ export async function grantConsent(prisma: PrismaService, userId: number, purpos
 
 // Withdrawing a consent removes what was held because of it.
 export async function revokeConsent(prisma: PrismaService, userId: number, purpose: string): Promise<void> {
-    await withUserLock(prisma, userId, (tx) => tx.consent.updateMany({ where: { userId, purpose, revokedAt: null }, data: { revokedAt: new Date() } }));
+    await withUserLock(prisma, userId, async (tx) => {
+        const { count } = await tx.consent.updateMany({ where: { userId, purpose, revokedAt: null }, data: { revokedAt: new Date() } });
+        // Stored scores may quote what is about to be removed.
+        if (count) await tx.jobMatch.deleteMany({ where: { userId } });
+    });
     // The database first: removing files can fail when the bucket is down.
     if (CONSENT_SOURCE[purpose]) await deleteSource(prisma, userId, CONSENT_SOURCE[purpose]);
     if (purpose === 'cv_processing') await removeCvs(prisma, userId);

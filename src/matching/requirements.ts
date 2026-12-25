@@ -37,7 +37,7 @@ export interface Requirements {
 export const plainText = (html: string) =>
     decodeHTML(
         html
-            .slice(0, 60_000)
+            .slice(0, 100_000)
             .replace(/<(?:br|\/p|\/li|\/h\d|\/div)\s*\/?>/gi, '\n')
             .replace(/<li[^<>]*>/gi, '\n• ')
             .replace(/<[^<>]*>/g, ''),
@@ -126,7 +126,7 @@ function postingLanguage(text: string): string | null {
 }
 
 export function extractRequirements(job: Job): Requirements {
-    const text = `${job.title}\n${plainText(job.description)}`.slice(0, 40_000);
+    const text = `${job.title}\n${plainText(job.description)}`.slice(0, 100_000);
     const lines = text.split(/\n|(?<=[.;!?]) /).map((line) => line.trim().slice(0, 2000)).filter(Boolean);
     const has = (pattern: RegExp) => pattern.test(text);
     const countries = job.allowedRegions.filter((value) => value.length === 2);
@@ -152,7 +152,7 @@ export function extractRequirements(job: Job): Requirements {
                     !NICE.test(line) &&
                     !/\b(or equivalent|equivalent experience|o experiencia equivalente)\b/iu.test(line),
             ),
-            field: /\b(?:degree|bachelor'?s?|master'?s?|b\.?sc|m\.?sc) (?:degree )?in ([A-Z][\w &-]{2,50}?)(?= (?:required|preferred|is|or|and|with|from)\b|[.,;\n(]|$)/u.exec(text)?.[1].trim() ?? null,
+            field: /\b(?:degree|bachelor'?s?|master'?s?|b\.?sc|m\.?sc) (?:degree )?in ([A-Z][\p{L}\d_ &-]{2,50}?)(?= (?:required|preferred|is|or|and|with|from)\b|[.,;\n(]|$)/u.exec(text)?.[1].trim() ?? null,
         },
         certifications: [
             ...new Set(

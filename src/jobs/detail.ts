@@ -96,4 +96,3 @@ export async function ghostCheck(prisma: PrismaService, job: JobWithSource) {
     return ghostSignals(Math.floor((Date.now() - (job.postedAt ?? job.firstSeenAt).getTime()) / DAY), others);
 }
 
-// shortcut: nothing is read from the posting yet; phase 4 extracts the requirements.
