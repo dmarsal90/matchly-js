@@ -52,7 +52,7 @@ const errors = collectErrors(page);
     await expect(page.getByRole('heading').first()).toBeVisible();
     await page.screenshot({ path: 'test-results-shots/mock.png', fullPage: true });
 
-    for (const path of ['/insights', '/applications', '/spontaneous']) {
+    for (const path of ['/alerts', '/radar', '/notifications', '/settings/notifications', '/insights', '/applications', '/spontaneous']) {
         await page.goto(path);
         await expect(page.locator('h1, h2').first()).toBeVisible();
     }

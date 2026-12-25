@@ -25,9 +25,8 @@ export function sharedProps(req: Request): Record<string, unknown> {
                 : null,
         },
         oauthProviders: enabledProviders(),
-        // shortcut: no notifications yet; count the unread ones when phase 6 adds them.
-        notifications: user ? { unread: 0 } : null,
+        notifications: user ? { unread: req.unread ?? 0 } : null,
         sidebarOpen: req.cookies?.sidebar_state !== 'false',
-        reverb: null,
+        live: Boolean(user?.emailVerifiedAt && user.realtime),
     };
 }

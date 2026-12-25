@@ -5,6 +5,7 @@ import {
     DropdownMenuContent,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useLiveNotifications } from '@/features/alerts/lib/live';
 import {
     notificationHref,
     notificationSummary,
@@ -12,10 +13,6 @@ import {
 } from '@/features/alerts/lib/notification';
 import type {
     AppNotification,
-    DeadlineData,
-    FollowUpData,
-    JobAlertData,
-    RadarData,
 } from '@/features/alerts/types';
 import { relativeTime } from '@/features/jobs/lib/format';
 import { index as jobsIndex } from '@/routes/jobs';
@@ -26,7 +23,6 @@ import {
     readAll,
 } from '@/routes/notifications';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { echoIsConfigured, useEchoNotification } from '@laravel/echo-vue';
 import { Bell } from '@lucide/vue';
 import { getActiveLanguage, trans, transChoice } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
@@ -94,109 +90,43 @@ function markAllRead(): void {
     );
 }
 
-// New matching jobs arrive over the private channel while the app is open
-// (when the server has real time on; otherwise the count updates per visit).
-if (userId.value && echoIsConfigured()) {
-    useEchoNotification<JobAlertData>(
-        `users.${userId.value}`,
-        (payload) => {
-            unread.value++;
-            items.value = [
-                {
-                    id: payload.id,
-                    data: payload,
-                    read_at: null,
-                    created_at: new Date().toISOString(),
-                },
-                ...items.value,
-            ].slice(0, 8);
+// Notices arrive over a websocket while the app is open (unless the person
+// turned it off; then the count updates on each visit).
+if (userId.value && page.props.live) {
+    useLiveNotifications((payload) => {
+        unread.value++;
+        items.value = [
+            {
+                id: payload.id,
+                data: payload,
+                read_at: null,
+                created_at: new Date().toISOString(),
+            },
+            ...items.value,
+        ].slice(0, 8);
+        const open = {
+            label: trans('alerts.notifications.open'),
+            onClick: () =>
+                router.visit(
+                    payload.type === 'job_alert'
+                        ? jobsIndex({ query: payload.filters })
+                        : notificationHref(payload),
+                ),
+        };
+        if (payload.type === 'job_alert') {
             toast.info(
                 transChoice('alerts.notifications.live', payload.count, {
                     name: payload.alert_name,
                 }),
-                {
-                    action: {
-                        label: trans('alerts.notifications.open'),
-                        onClick: () =>
-                            router.visit(jobsIndex({ query: payload.filters })),
-                    },
-                },
+                { action: open },
             );
-        },
-        'job.alert',
-    );
-
-    useEchoNotification<FollowUpData>(
-        `users.${userId.value}`,
-        (payload) => {
-            unread.value++;
-            items.value = [
-                {
-                    id: payload.id,
-                    data: payload,
-                    read_at: null,
-                    created_at: new Date().toISOString(),
-                },
-                ...items.value,
-            ].slice(0, 8);
+        } else {
             toast.info(notificationTitle(payload), {
                 description: notificationSummary(payload),
-                action: {
-                    label: trans('alerts.notifications.open'),
-                    onClick: () => router.visit(notificationHref(payload)),
-                },
+                action: open,
             });
-        },
-        'application.follow_up',
-    );
-
-    useEchoNotification<DeadlineData>(
-        `users.${userId.value}`,
-        (payload) => {
-            unread.value++;
-            items.value = [
-                {
-                    id: payload.id,
-                    data: payload,
-                    read_at: null,
-                    created_at: new Date().toISOString(),
-                },
-                ...items.value,
-            ].slice(0, 8);
-            toast.info(notificationTitle(payload), {
-                description: notificationSummary(payload),
-                action: {
-                    label: trans('alerts.notifications.open'),
-                    onClick: () => router.visit(notificationHref(payload)),
-                },
-            });
-        },
-        'application.deadline',
-    );
-
-    useEchoNotification<RadarData>(
-        `users.${userId.value}`,
-        (payload) => {
-            unread.value++;
-            items.value = [
-                {
-                    id: payload.id,
-                    data: payload,
-                    read_at: null,
-                    created_at: new Date().toISOString(),
-                },
-                ...items.value,
-            ].slice(0, 8);
-            toast.info(notificationTitle(payload), {
-                description: notificationSummary(payload),
-                action: {
-                    label: trans('alerts.notifications.open'),
-                    onClick: () => router.visit(notificationHref(payload)),
-                },
-            });
-        },
-        'company.radar',
-    );
+        }
+    });
 }
 </script>
 

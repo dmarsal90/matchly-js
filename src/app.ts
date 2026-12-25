@@ -9,6 +9,7 @@ import session from 'express-session';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import type { Env } from './config/env.js';
+import { serveLive } from './alerts/live.js';
 import { CSRF, type Csrf } from './identity/csrf.js';
 import { loadUser } from './identity/session.js';
 import { recalculate } from './matching/matches.js';
@@ -51,8 +52,7 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
     });
 
     const PgStore = connectPg(session);
-    app.use(
-        session({
+    const sessions = session({
             name: 'matchly_session',
             secret: env.appKey,
             resave: false,
@@ -60,10 +60,27 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
             rolling: true,
             store: new PgStore({ conString: env.databaseUrl }),
             cookie: { httpOnly: true, sameSite: 'lax', secure: env.production, maxAge: 120 * 60 * 1000 },
-        }),
-    );
-    app.use(loadUser(app.get(PrismaService)));
+        });
+    app.use(sessions);
+    const user = loadUser(app.get(PrismaService));
+    app.use(user);
+    const closeLive = serveLive(app.getHttpServer(), sessions, user);
+    // Open sockets would keep the server from closing.
+    const close = app.close.bind(app);
+    app.close = () => {
+        closeLive();
+        return close();
+    };
     app.use(app.get<Csrf>(CSRF).middleware);
+    // The bell shows how many notices are waiting.
+    const notices = app.get(PrismaService);
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+        if (!req.user || req.method !== 'GET') return next();
+        notices.notification.count({ where: { userId: req.user.id, readAt: null } }).then((count) => {
+            req.unread = count;
+            next();
+        }, next);
+    });
     // Whatever changed what is known about a person, their scores follow.
     const prisma = app.get(PrismaService);
     app.use((req: Request, res: Response, next: NextFunction) => {

@@ -122,7 +122,7 @@ export class JobsController {
             isOpen: open,
             applyOptions: await applyOptions(this.prisma, job),
             salaryBenchmark: await salaryBenchmark(this.prisma, job),
-            followedCompanyId: null,
+            followedCompanyId: req.user ? ((await this.prisma.followedCompany.findUnique({ where: { userId_companyKey: { userId: req.user.id, companyKey: companyKey(job.company) } } }))?.id ?? null) : null,
             requirements,
             match,
             ghost,
