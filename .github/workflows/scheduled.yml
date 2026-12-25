@@ -25,4 +25,9 @@ jobs:
       - name: Call the task
         if: env.APP_URL != '' && env.CRON_SECRET != ''
         # The first call may have to wake a sleeping host.
-        run: curl -fsS -X POST --retry 5 --retry-all-errors --retry-delay 20 --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/tasks/$TASK"
+        # Anything but 202 (a redirect, say) means nothing ran.
+        run: |
+          [[ $APP_URL == https://* ]] || { echo 'APP_URL must start with https://'; exit 1; }
+          code=$(curl -fsS -o /dev/null -w '%{http_code}' -X POST --retry 5 --retry-all-errors --retry-delay 20 --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/tasks/$TASK")
+          echo "HTTP $code"
+          [[ $code == 202 ]]

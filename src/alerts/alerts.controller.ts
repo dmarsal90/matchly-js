@@ -25,7 +25,8 @@ export function searchQuery(query: unknown): Record<string, string> {
     for (const key of SEARCH_KEYS) {
         const raw = source[key];
         const value = Array.isArray(raw) ? raw.filter((v) => typeof v === 'string').join(',') : typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : '';
-        if (value) clean[key] = value.slice(0, 300).replaceAll('\0', '');
+        // Cut between characters: half of an emoji is not valid to store.
+        if (value) clean[key] = [...value.replaceAll('\0', '')].slice(0, 300).join('');
     }
     return clean;
 }
@@ -158,8 +159,10 @@ export class AlertsController {
         if (hit(`radar|${userId}`, 30, 60_000)) return invalid(this.inertia, req, res, { company: trans(resolveLocale(req), 'http-statuses.429') });
         const form = reader(body, resolveLocale(req));
         const company = form.string('company', 160, { required: true });
-        if (!company) return invalid(this.inertia, req, res, form.errors);
-        const key = companyKey(company);
+        const key = companyKey(company ?? '');
+        // A name with no letters or digits would follow every other one like it.
+        if (!key) form.fail('company', 'regex');
+        if (!company || !key) return invalid(this.inertia, req, res, form.errors);
         const followed = await withUserLock(this.prisma, userId, async (tx) => {
             if (await tx.followedCompany.count({ where: { userId, companyKey: key } })) return true;
             if ((await tx.followedCompany.count({ where: { userId } })) >= MAX_FOLLOWS) return false;

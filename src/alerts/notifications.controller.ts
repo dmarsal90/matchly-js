@@ -56,7 +56,7 @@ export class NotificationsController {
     @UseGuards(SignedIn, Verified)
     async read(@Param('notification') id: string, @Req() req: Request, @Res() res: Response) {
         // Scoped to the person's own: someone else's id is simply not found.
-        const own = /^[0-9a-f-]{36}$/i.test(id) ? await this.prisma.notification.findFirst({ where: { id, userId: req.user!.id } }) : null;
+        const own = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ? await this.prisma.notification.findFirst({ where: { id, userId: req.user!.id } }) : null;
         if (!own) throw new NotFoundException();
         await this.prisma.notification.update({ where: { id }, data: { readAt: own.readAt ?? new Date() } });
         return this.done(req, res);

@@ -10,7 +10,13 @@ export abstract class Mailer {
 }
 
 async function post(url: string, body: unknown, headers: Record<string, string> = {}): Promise<void> {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+    const send = () => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+    let res = await send();
+    // Providers limit how many a second: wait and try again.
+    for (let attempt = 1; res.status === 429 && attempt <= 3; attempt++) {
+        await new Promise((done) => setTimeout(done, attempt * 1000));
+        res = await send();
+    }
     if (!res.ok) throw new Error(`El envío de correo respondió ${res.status}`);
 }
 

@@ -16,7 +16,6 @@ export async function ingestAll({ prisma, mailer }: Delivery, args: string[] = [
     const sources = allSources();
     const unknown = named.filter((key) => !sources.some((s) => s.key === key));
     if (unknown.length) throw new Error(`Unknown source ${unknown.join(', ')}. Available: ${sources.map((s) => s.key).join(', ')}`);
-    const startedAt = new Date();
     let failed = false;
     // Sources run side by side; each keeps its own pace.
     await Promise.all(
@@ -40,7 +39,7 @@ export async function ingestAll({ prisma, mailer }: Delivery, args: string[] = [
     );
     forget();
     log(`scored for ${await scoreEveryone(prisma)} users`);
-    const added = await prisma.jobListing.findMany({ where: { AND: [openListings(), { firstSeenAt: { gte: startedAt } }] }, select: { id: true } });
+    const added = await prisma.jobListing.findMany({ where: { AND: [openListings(), { firstSeenAt: { gte: new Date(Date.now() - 2 * 86_400_000) } }] }, select: { id: true } });
     log(`alerts matched: ${await matchNewJobs({ prisma, mailer }, added.map((j) => j.id))}`);
     // shortcut: at most 200 a run; the next run takes the rest.
     if (aiConfig().jobRequirements === 'all' && (await aiAvailable(prisma))) {

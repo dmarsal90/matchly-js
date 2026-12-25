@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { matchNewJobs, sendDeadlines, sendDigests, sendFollowUps, sendRadar } from '../src/alerts/send.js';
 import { writingIdle } from '../src/applications/background.js';
 import { hashPassword } from '../src/identity/password.js';
+import { Prisma } from '../src/generated/prisma/client.js';
 import type { Mail } from '../src/shared/mailer.js';
 import { PrismaService } from '../src/shared/prisma.service.js';
 import { browser, testApp } from './helpers.js';
@@ -55,6 +56,8 @@ describe('alertas y avisos', () => {
         await web.send('post', '/alerts', { name: 'Diaria', filters: { q: 'zurdoterm' }, frequency: 'daily', email: false }, '/alerts');
         const job = await posting('Zurdoterm developer');
         const to = { prisma, mailer };
+        // One broken alert does not silence the others.
+        await prisma.savedSearch.create({ data: { userId: user.id, name: 'Rota', filters: Prisma.JsonNull, frequency: 'immediate' } });
         expect(await matchNewJobs(to, [job.id])).toBe(2);
         expect(await matchNewJobs(to, [job.id])).toBe(0);
         expect(sent).toHaveLength(1);
@@ -63,6 +66,7 @@ describe('alertas y avisos', () => {
         expect(await sendDigests(to, 'daily')).toBe(0);
         expect(sent).toHaveLength(1); // la diaria no pidió correo
 
+        await prisma.savedSearch.deleteMany({ where: { userId: user.id, name: 'Rota' } });
         const { props } = (await web.get('/alerts')).body;
         expect(props.alerts[1]).toMatchObject({ name: 'Zurdo', filters: { q: 'zurdoterm' }, matches: 1, pending: 0 });
         expect((await web.get('/notifications/latest')).body.unread).toBe(2);
@@ -89,6 +93,9 @@ describe('alertas y avisos', () => {
         const job = await posting('Otra oferta');
         const to = { prisma, mailer };
         const notices = () => prisma.notification.findMany({ where: { userId: user.id } });
+        await web.send('post', '/radar', { company: '...' }, '/radar');
+        expect((await web.get('/radar')).body.props.companies).toHaveLength(1);
+        expect((await web.send('post', `/notifications/${'-'.repeat(36)}/read`, {}, '/radar')).status).toBe(404);
         await sendRadar(to);
         expect(await notices()).toHaveLength(1);
         expect((await web.get(`/jobs/${job.id}`)).body.props.followedCompanyId).not.toBeNull();
