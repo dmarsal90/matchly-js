@@ -26,6 +26,7 @@ declare module 'express-session' {
         twoFactorLogin?: { userId: number; version: number; remember: boolean; expires: number };
         webauthn?: string;
         shareUrl?: string;
+        extensionToken?: string;
         oauth?: { provider: string; state: string; verifier: string; return?: string };
     }
 }

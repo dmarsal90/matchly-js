@@ -2,6 +2,9 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../shared/prisma.service.js';
 import type { Job } from './pipeline.js';
 
+/** The source of postings captured by the browser extension. */
+export const CAPTURED = 'extension';
+
 /** Writes a batch of one source and says what happened to each. */
 export async function upsert(prisma: PrismaService, sourceId: number, jobs: Job[], seenAt: Date) {
     const unique = new Map(jobs.map((job) => [job.externalId, job]));
@@ -10,6 +13,8 @@ export async function upsert(prisma: PrismaService, sourceId: number, jobs: Job[
     );
     const result = { created: 0, updated: 0, unchanged: 0, duplicates: 0, failures: [] as string[] };
 
+    const captures = (await prisma.source.findUnique({ where: { key: CAPTURED }, select: { id: true } }))?.id ?? 0;
+
     const write = async (externalId: string, job: Job) => {
         const data = { ...job.data, lastSeenAt: seenAt };
         const options = job.applyOptions;
@@ -17,14 +22,22 @@ export async function upsert(prisma: PrismaService, sourceId: number, jobs: Job[
         if (!known) {
             // The same opening from another source is kept as a copy of the first one.
             const original = await prisma.jobListing.findFirst({
-                where: { sourceId: { not: sourceId }, duplicateOfId: null, status: 'open', OR: [{ canonicalUrl: data.canonicalUrl }, { fingerprint: data.fingerprint }] },
+                // A page someone captured never stands in for what a real source publishes.
+                where: { sourceId: { not: sourceId }, source: { key: { not: CAPTURED } }, duplicateOfId: null, status: 'open', OR: [{ canonicalUrl: data.canonicalUrl }, { fingerprint: data.fingerprint }] },
                 orderBy: { firstSeenAt: 'asc' },
                 select: { id: true },
             });
             const status = data.flagReasons.length ? 'flagged' : 'open';
-            await prisma.jobListing.create({
+            const created = await prisma.jobListing.create({
                 data: { ...data, sourceId, externalId, firstSeenAt: seenAt, sortAt: seenAt, status, duplicateOfId: original?.id ?? null, applyOptions: { create: options } },
             });
+            // Captures of the same opening step aside once its source publishes it.
+            if (!original && status === 'open' && sourceId !== captures) {
+                await prisma.jobListing.updateMany({
+                    where: { sourceId: captures, duplicateOfId: null, OR: [{ canonicalUrl: data.canonicalUrl }, { fingerprint: data.fingerprint }] },
+                    data: { duplicateOfId: created.id },
+                });
+            }
             if (original) result.duplicates++;
             else if (status === 'open') result.created++;
             return;

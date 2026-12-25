@@ -56,6 +56,7 @@ model User {
   savedSearches    SavedSearch[]
   followedCompanies FollowedCompany[]
   notifications    Notification[]
+  extensionTokens  ExtensionToken[]
   companyNotes   CompanyNote[]
   // Encrypted by the application.
   anthropicApiKey String? @map("anthropic_api_key")
@@ -604,4 +605,18 @@ model Notification {
 
   @@index([userId, createdAt])
   @@map("notifications")
+}
+
+/// A browser extension's access; only the hash of the token is kept.
+model ExtensionToken {
+  id         Int       @id @default(autoincrement())
+  userId     Int       @map("user_id")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String    @db.VarChar(60)
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId])
+  @@map("extension_tokens")
 }
