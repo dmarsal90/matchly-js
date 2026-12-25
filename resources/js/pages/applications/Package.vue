@@ -95,7 +95,7 @@ watch(
 const generating = computed(() => props.package.status === 'generating');
 const { start, stop } = usePoll(
     2500,
-    { only: ['package'] },
+    { only: ['package', 'ats', 'missingKeywords'] },
     { autoStart: false },
 );
 watch(generating, (value) => (value ? start() : stop()), { immediate: true });

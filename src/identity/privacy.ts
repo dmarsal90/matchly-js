@@ -66,6 +66,15 @@ export async function exportData(prisma: PrismaService, userId: number): Promise
                     created_at: a.createdAt,
                 })),
                 company_notes: (await prisma.companyNote.findMany({ where: { userId }, orderBy: { id: 'asc' } })).map((n) => ({ company: n.company, fact: decrypt(n.fact), source_url: n.sourceUrl, origin: n.origin, approved: n.approved })),
+                prepared_applications: (await prisma.applicationPackage.findMany({ where: { userId }, include: { job: true }, orderBy: { id: 'asc' } })).map((p) => ({
+                    job: `${p.job.title} · ${p.job.company}`,
+                    status: p.status,
+                    language: p.language,
+                    cover_letter: p.coverLetter && decrypt(p.coverLetter),
+                    resume: p.resume && (JSON.parse(decrypt(p.resume)) as unknown),
+                    created_at: p.createdAt,
+                    approved_at: p.approvedAt,
+                })),
                 viewed_jobs: await prisma.jobView.count({ where: { userId } }),
             },
             matches: {

@@ -116,6 +116,7 @@ export class JobsController {
         const match = req.user ? await matchOf(this.prisma, req.user.id, job.id, open, ghost !== null) : null;
         const tracked = req.user ? await this.prisma.application.findUnique({ where: { userId_jobListingId: { userId: req.user.id, jobListingId: job.id } } }) : null;
         const notes = req.user ? await this.prisma.companyNote.findMany({ where: { userId: req.user.id, companyKey: companyKey(job.company) }, orderBy: { id: 'asc' } }) : [];
+        const prepared = req.user ? await this.prisma.applicationPackage.findMany({ where: { userId: req.user.id, jobListingId: job.id }, orderBy: { id: 'desc' }, select: { id: true } }) : [];
         await this.inertia.render(req, res, 'jobs/Show', {
             job: jobResource(job, Boolean(req.user), true, match, tracked?.status),
             isOpen: open,
@@ -126,7 +127,7 @@ export class JobsController {
             match,
             ghost,
             companyNotes: notes.map((note) => ({ id: note.id, fact: decrypt(note.fact), source_url: note.sourceUrl, origin: note.origin, approved: note.approved })),
-            quickApply: req.user ? { ...(await quickApply(this.prisma, req.user.id)), packages: 0, latest_package_id: null } : null,
+            quickApply: req.user ? { ...(await quickApply(this.prisma, req.user.id)), packages: prepared.length, latest_package_id: prepared[0]?.id ?? null } : null,
         });
     }
 

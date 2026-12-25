@@ -60,6 +60,13 @@ export class ApplicationsController {
             include: { job: { include: withSource }, events: { orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }] } },
             orderBy: { statusChangedAt: 'desc' },
         });
+        const packages = await this.prisma.applicationPackage.findMany({
+            where: { userId, jobListingId: { in: applications.map((a) => a.jobListingId) } },
+            orderBy: { id: 'asc' },
+            select: { id: true, jobListingId: true, status: true, language: true, tone: true },
+        });
+        // The latest of each posting wins.
+        const latest = new Map(packages.map((item) => [item.jobListingId, item]));
         await this.inertia.render(req, res, 'applications/Index', {
             applications: applications.map((application) => {
                 const draft = followUpDraft(
@@ -70,8 +77,10 @@ export class ApplicationsController {
                         appliedAt: application.appliedAt,
                         followedUpAt: application.events.find((event) => event.type === 'follow_up')?.occurredAt ?? null,
                     },
-                    locale ?? resolveLocale(req),
+                    latest.get(application.jobListingId)?.language ?? locale ?? resolveLocale(req),
+                    latest.get(application.jobListingId)?.tone,
                 );
+                const prepared = latest.get(application.jobListingId);
                 return {
                     id: application.id,
                     status: application.status,
@@ -84,7 +93,7 @@ export class ApplicationsController {
                     events: application.events.map((event) => ({ id: event.id, type: event.type, status: event.status, round: event.round, note: event.note && decrypt(event.note), occurred_at: event.occurredAt.toISOString() })),
                     follow_up_draft: application.status === 'applied' ? draft.followUp() : null,
                     thank_you_draft: application.status === 'interview' && application.events.some((event) => event.type === 'interview') ? draft.thanks() : null,
-                    package: null,
+                    package: prepared ? { id: prepared.id, status: prepared.status } : null,
                 };
             }),
             statuses: STATUSES,

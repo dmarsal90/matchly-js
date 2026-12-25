@@ -49,6 +49,7 @@ model User {
   jobMatches     JobMatch[]
   aiUsages       AiUsage[]
   applications   Application[]
+  packages       ApplicationPackage[]
   companyNotes   CompanyNote[]
   // Encrypted by the application.
   anthropicApiKey String? @map("anthropic_api_key")
@@ -138,6 +139,7 @@ model JobListing {
   applyOptions JobApplyOption[]
   views        JobView[]
   applications Application[]
+  packages     ApplicationPackage[]
 
   @@unique([sourceId, externalId])
   @@index([status, sortAt, id])
@@ -450,4 +452,31 @@ model CompanyNote {
 
   @@index([userId, companyKey])
   @@map("company_notes")
+}
+
+/// The letter and both CVs are encrypted by the application.
+model ApplicationPackage {
+  id            Int        @id @default(autoincrement())
+  userId        Int        @map("user_id")
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobListingId  Int        @map("job_listing_id")
+  job           JobListing @relation(fields: [jobListingId], references: [id], onDelete: Cascade)
+  status        String     @db.VarChar(16)
+  language      String     @db.VarChar(8)
+  tone          String     @db.VarChar(16)
+  length        String     @db.VarChar(8)
+  useAi         Boolean    @default(false) @map("use_ai")
+  coverLetter   String?    @map("cover_letter")
+  resume        String?
+  masterResume  String?    @map("master_resume")
+  letterSource  String?    @map("letter_source") @db.VarChar(8)
+  resumeSource  String?    @map("resume_source") @db.VarChar(8)
+  warnings      Json       @default("[]")
+  error         String?    @db.VarChar(40)
+  approvedAt    DateTime?  @map("approved_at") @db.Timestamptz
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([userId, jobListingId])
+  @@map("application_packages")
 }
