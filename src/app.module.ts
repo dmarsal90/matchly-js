@@ -17,6 +17,9 @@ import { ProfileController } from './profile/profile.controller.js';
 import { SkillsController } from './profile/skills.controller.js';
 import { AiSettingsController } from './ai/settings.controller.js';
 import { ApplicationsController } from './applications/applications.controller.js';
+import { AlertsController } from './alerts/alerts.controller.js';
+import { NotificationsController } from './alerts/notifications.controller.js';
+import { TasksController } from './tasks/tasks.controller.js';
 import { InsightsController } from './applications/insights.controller.js';
 import { InterviewController } from './applications/interview.controller.js';
 import { PackagesController } from './applications/packages.controller.js';
@@ -47,7 +50,7 @@ const csrfProvider = {
 
 @Module({
     imports: [SharedModule],
-    controllers: [PagesController, AuthController, PasswordController, TwoFactorController, PasskeyController, OAuthController, SettingsController, JobsController, ProfileController, SkillsController, MarketController, AiSettingsController, ApplicationsController, PackagesController, InterviewController, InsightsController],
+    controllers: [PagesController, AuthController, PasswordController, TwoFactorController, PasskeyController, OAuthController, SettingsController, JobsController, ProfileController, SkillsController, MarketController, AiSettingsController, ApplicationsController, PackagesController, InterviewController, InsightsController, AlertsController, NotificationsController, TasksController],
     providers: [csrfProvider, { provide: APP_FILTER, useClass: HaltFilter }],
 })
 export class AppModule {}

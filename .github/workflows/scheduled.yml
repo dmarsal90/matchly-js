@@ -1,0 +1,28 @@
+name: Scheduled tasks
+
+# Set the repository secrets APP_URL and CRON_SECRET (the same value as in the server) to turn it on.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+    inputs:
+      task:
+        type: choice
+        options: [ingest, daily]
+
+permissions: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_URL: ${{ secrets.APP_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TASK: ${{ inputs.task || (github.event.schedule == '0 8 * * *' && 'daily' || 'ingest') }}
+    steps:
+      - name: Call the task
+        if: env.APP_URL != '' && env.CRON_SECRET != ''
+        # The first call may have to wake a sleeping host.
+        run: curl -fsS -X POST --retry 5 --retry-all-errors --retry-delay 20 --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/tasks/$TASK"

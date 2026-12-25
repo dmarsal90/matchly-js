@@ -51,6 +51,9 @@ model User {
   applications   Application[]
   packages       ApplicationPackage[]
   sharedReports SharedReport[]
+  savedSearches    SavedSearch[]
+  followedCompanies FollowedCompany[]
+  notifications    Notification[]
   companyNotes   CompanyNote[]
   // Encrypted by the application.
   anthropicApiKey String? @map("anthropic_api_key")
@@ -141,6 +144,7 @@ model JobListing {
   views        JobView[]
   applications Application[]
   packages     ApplicationPackage[]
+  alertDeliveries AlertDelivery[]
 
   @@unique([sourceId, externalId])
   @@index([status, sortAt, id])
@@ -542,4 +546,60 @@ model SharedReport {
 
   @@index([userId])
   @@map("shared_reports")
+}
+
+model SavedSearch {
+  id             Int             @id @default(autoincrement())
+  userId         Int             @map("user_id")
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String          @db.VarChar(80)
+  filters        Json
+  frequency      String          @db.VarChar(10)
+  email          Boolean         @default(true)
+  active         Boolean         @default(true)
+  lastNotifiedAt DateTime?       @map("last_notified_at") @db.Timestamptz
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  deliveries     AlertDelivery[]
+
+  @@index([userId])
+  @@map("saved_searches")
+}
+
+/// A job already matched to an alert, so it is never announced twice.
+model AlertDelivery {
+  savedSearchId Int         @map("saved_search_id")
+  search        SavedSearch @relation(fields: [savedSearchId], references: [id], onDelete: Cascade)
+  jobListingId  Int         @map("job_listing_id")
+  job           JobListing  @relation(fields: [jobListingId], references: [id], onDelete: Cascade)
+  matchedAt     DateTime    @map("matched_at") @db.Timestamptz
+  notifiedAt    DateTime?   @map("notified_at") @db.Timestamptz
+
+  @@id([savedSearchId, jobListingId])
+  @@map("alert_deliveries")
+}
+
+model FollowedCompany {
+  id             Int       @id @default(autoincrement())
+  userId         Int       @map("user_id")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyKey     String    @map("company_key") @db.VarChar(120)
+  company        String    @db.VarChar(160)
+  lastCheckedAt  DateTime  @map("last_checked_at") @db.Timestamptz
+  lastNotifiedAt DateTime? @map("last_notified_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([userId, companyKey])
+  @@map("followed_companies")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    Int       @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      Json
+  readAt    DateTime? @map("read_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId, createdAt])
+  @@map("notifications")
 }

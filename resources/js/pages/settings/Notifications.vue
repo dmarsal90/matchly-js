@@ -9,7 +9,6 @@ import { trans, transChoice } from 'laravel-vue-i18n';
 
 const props = defineProps<{
     email: boolean;
-    realtime: boolean;
     alerts: number;
 }>();
 
@@ -17,7 +16,7 @@ defineOptions({
     layout: { breadcrumbs: [{ title: 'nav.notifications', href: edit() }] },
 });
 
-const form = useForm({ email: props.email, realtime: props.realtime });
+const form = useForm({ email: props.email });
 
 function save(): void {
     form.put(update.url(), { preserveScroll: true });
@@ -45,20 +44,6 @@ function save(): void {
                     </p>
                 </div>
                 <Switch v-model="form.email" aria-labelledby="pref-email" />
-            </li>
-            <li class="flex items-start gap-4 p-4">
-                <div class="min-w-0 flex-1 space-y-1">
-                    <p id="pref-realtime" class="text-sm font-medium">
-                        {{ trans('alerts.preferences.realtime') }}
-                    </p>
-                    <p class="text-sm text-muted-foreground">
-                        {{ trans('alerts.preferences.realtime_hint') }}
-                    </p>
-                </div>
-                <Switch
-                    v-model="form.realtime"
-                    aria-labelledby="pref-realtime"
-                />
             </li>
         </ul>
 

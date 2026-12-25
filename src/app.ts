@@ -64,6 +64,15 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
     );
     app.use(loadUser(app.get(PrismaService)));
     app.use(app.get<Csrf>(CSRF).middleware);
+    // The bell shows how many notices are waiting.
+    const notices = app.get(PrismaService);
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+        if (!req.user || req.method !== 'GET') return next();
+        notices.notification.count({ where: { userId: req.user.id, readAt: null } }).then((count) => {
+            req.unread = count;
+            next();
+        }, next);
+    });
     // Whatever changed what is known about a person, their scores follow.
     const prisma = app.get(PrismaService);
     app.use((req: Request, res: Response, next: NextFunction) => {

@@ -8,8 +8,9 @@ const since = (hours: number) => new Date(Date.now() - hours * 3_600_000);
 /** What anyone may see in lists: open, not a duplicate and recent. */
 export const visible = () => Prisma.sql`j.status = 'open' AND j.duplicate_of_id IS NULL AND j.sort_at >= ${since(maxAgeDays() * 24)}`;
 
-function where(filters: JobFilters, viewerId?: number): Prisma.Sql {
+function where(filters: JobFilters, viewerId?: number, among?: number[]): Prisma.Sql {
     const and: Prisma.Sql[] = [visible()];
+    if (among) and.push(Prisma.sql`j.id = ANY(${among})`);
     const any = (column: string, values: string[]) => {
         if (values.length) and.push(Prisma.sql`j.${Prisma.raw(column)} = ANY(${values})`);
     };
@@ -77,6 +78,10 @@ export async function searchIds(prisma: PrismaService, filters: JobFilters, page
     ]);
     return { ids: rows.map((row) => row.id), total };
 }
+
+/** Which of these postings the filters let through. */
+export const matchingIds = async (prisma: PrismaService, filters: JobFilters, among: number[], viewerId: number) =>
+    (await prisma.$queryRaw<{ id: number }[]>`SELECT j.id FROM job_listings j WHERE ${where(filters, viewerId, among)} ORDER BY j.sort_at DESC, j.id DESC`).map((row) => row.id);
 
 const memo = new Map<string, { until: number; value: Promise<unknown> }>();
 

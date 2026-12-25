@@ -20,10 +20,13 @@ export function trans(locale: Locale, key: string, params: Record<string, string
 }
 
 /** "one|many" messages; every language here splits them the same way. */
-export function transChoice(locale: Locale, key: string, count: number): string {
-    const forms = trans(locale, key, { count }).split('|');
+export function transChoice(locale: Locale, key: string, count: number, params: Record<string, string> = {}): string {
+    // Parameters go in after splitting: a company or alert name may carry a "|".
+    const forms = trans(locale, key).split('|');
     // Some carry a "{1}" or "[2,*]" marker.
-    return (count === 1 ? forms[0] : forms[forms.length - 1]).replace(/^(\{\d+\}|\[[^\]]*\])\s*/, '');
+    let text = (count === 1 ? forms[0] : forms[forms.length - 1]).replace(/^(\{\d+\}|\[[^\]]*\])\s*/, '');
+    for (const [name, value] of Object.entries({ count: String(count), ...params })) text = text.replaceAll(`:${name}`, () => value);
+    return text;
 }
 
 export function resolveLocale(req: Request): Locale {
