@@ -17,6 +17,8 @@ pnpm build
 pnpm start                                 # http://localhost:3000
 ```
 
+Para desarrollar, `pnpm dev` compila y recarga el servidor y las vistas al guardar (refresca el navegador).
+
 Correo: sin `RESEND_API_KEY`, `BREVO_API_KEY` ni `MAILPIT_URL`, en local los mensajes (con sus enlaces) salen por la consola.
 
 ## Desplegar gratis (Render + Supabase)

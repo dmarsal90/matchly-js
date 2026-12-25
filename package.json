@@ -104,13 +104,17 @@
     "web-vitals": "^6.2.3"
   },
   "scripts": {
+    "dev": "prisma generate && tsc -p tsconfig.server.json && pnpm run \"/^dev:/\"",
+    "dev:server": "node --watch dist/main.js",
+    "dev:types": "tsc -p tsconfig.server.json --watch --preserveWatchOutput",
+    "dev:views": "vite build --watch",
     "test": "vitest run",
     "lint": "eslint .",
     "types:check": "tsc --noEmit -p tsconfig.server.json && vue-tsc --noEmit",
     "build": "prisma generate && tsc -p tsconfig.server.json && vite build",
     "start": "node dist/main.js",
     "postinstall": "prisma generate",
-    "prune": "tsx prisma/prune.ts",
+    "privacy:prune": "tsx prisma/prune.ts",
     "users:admin": "tsx src/identity/admin-cli.ts",
     "ingest": "tsx src/ingest/cli.ts ingest",
     "jobs:close-expired": "tsx src/ingest/cli.ts close-expired",
