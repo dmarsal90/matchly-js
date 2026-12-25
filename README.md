@@ -2,7 +2,7 @@
 
 [Matchly](https://github.com/dmarsal90/Matchly) con el backend en NestJS y las mismas pantallas en Vue, para poder alojarlo sin un servidor PHP.
 
-**Estado: fase 1.** Funcionan la portada, las páginas legales, el idioma, las cuentas (registro, verificación, recuperar contraseña, doble factor, llaves de acceso, Google y GitHub), los ajustes de cuenta, seguridad, privacidad y apariencia, y las ofertas (búsqueda, filtros, detalle y sitemap) con datos de ejemplo. El resto de pantallas todavía no tiene backend y sus enlaces dan error. No está listo para producción.
+Tiene las mismas funciones que la app original: cuentas, perfil y CV, búsqueda y puntuación de ofertas, candidaturas, IA opcional, avisos en tiempo real, extensión de navegador ([extension/](extension/README.md)) y panel de administración.
 
 ## Arrancar
 
@@ -17,9 +17,31 @@ npm run build
 npm start                 # http://localhost:3000
 ```
 
-En un servidor, define `NODE_ENV=production` al ejecutar (cookies seguras, HSTS, proxy) e instala con `npm ci --include=dev`, porque la compilación necesita las dependencias de desarrollo. La portada legal describe funciones de la app completa: revísala antes de recoger datos reales.
+Correo: sin `RESEND_API_KEY` ni `MAILPIT_URL`, en local los mensajes (con sus enlaces) salen por la consola.
 
-Correo: sin `RESEND_API_KEY` ni `MAILPIT_URL`, en local los mensajes (con sus enlaces) salen por la consola. `npm run prune` borra las cuentas que nunca verificaron el correo; habrá que programarlo al desplegar.
+## Desplegar gratis (Render + Supabase)
+
+Los planes gratuitos cambian: compruébalos antes de empezar.
+
+1. **Supabase**: crea un proyecto y, en Storage, un bucket **privado** llamado `cvs`. Copia la cadena de conexión *Session pooler* (Render solo tiene IPv4) y descarga el certificado de la base (*Database settings → SSL*).
+2. **Render**: nuevo *Web Service* gratuito desde este repositorio, con:
+   - Build: `npm ci --include=dev && npm run build && npx prisma migrate deploy`
+   - Start: `npm start`
+   - *Secret file* `prod-ca-2021.crt` con el certificado.
+3. **Variables de entorno** en Render:
+   - `NODE_ENV=production`, `APP_URL=https://<tu-servicio>.onrender.com`
+   - `APP_KEY`: 32 bytes o más (`openssl rand -base64 32`). No la cambies después: cifra los CV y las claves.
+   - `DATABASE_URL=<cadena del pooler>?sslmode=verify-full&sslrootcert=/etc/secrets/prod-ca-2021.crt`
+   - `SUPABASE_URL`, `SUPABASE_SECRET_KEY`
+   - `CRON_SECRET`: 32 caracteres o más.
+   - `RESEND_API_KEY` y `MAIL_FROM` (con un dominio verificado en Resend; sin él, no se pueden confirmar cuentas de otras personas).
+   - Opcionales: claves de IA, Google, GitHub y fuentes de ofertas (ver [.env.example](.env.example)).
+4. **Tareas programadas**: en GitHub, *Settings → Secrets → Actions*, añade `APP_URL` y `CRON_SECRET` con los mismos valores. GitHub pausa los horarios de un repositorio público tras 60 días sin actividad; se reactivan en la pestaña *Actions*.
+5. **Tu cuenta de administrador**: regístrate en la web y ejecuta en tu equipo, con la `DATABASE_URL` de Supabase (y la ruta local del certificado): `npm run users:admin grant tu@correo`. Añade `verify` al final si todavía no tienes correo configurado.
+
+Tras el primer despliegue, comprueba que los límites de intentos distinguen visitantes: si el fallo de inicio de sesión de una persona bloquea a otra desde una red distinta, ajusta `TRUST_PROXY_HOPS` (número de proxies delante de la app).
+
+El servicio gratuito se duerme tras un rato sin visitas y tarda en despertar. Antes de abrirlo al público, revisa los textos legales: tienen que describir a quien lo aloja.
 
 ## Ofertas reales
 

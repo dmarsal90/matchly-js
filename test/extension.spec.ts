@@ -6,6 +6,7 @@ import { captureJob } from '../src/extension/capture.js';
 import { encrypt } from '../src/identity/crypto.js';
 import { toJob } from '../src/ingest/pipeline.js';
 import type { Source } from '../src/ingest/source.js';
+import { openListings } from '../src/matching/matches.js';
 import { upsert } from '../src/ingest/store.js';
 import { canonicalUrl } from '../src/ingest/text.js';
 import { hashPassword } from '../src/identity/password.js';
@@ -77,12 +78,18 @@ describe('extensión y administración', () => {
         expect((await other.web.send('delete', `/settings/extension/${mine.id}`, {}, '/settings/extension')).status).toBe(403);
         await web.send('delete', `/settings/extension/${mine.id}`, {}, '/settings/extension');
         expect((await api('packages')).status).toBe(401);
+
+        // What one person captured is not published: only they can open it.
+        expect((await web.get(`/jobs/${jobListingId}`)).status).not.toBe(404);
+        expect((await other.web.get(`/jobs/${jobListingId}`)).status).toBe(404);
+        expect((await request(app.getHttpServer()).get('/sitemap.xml')).text).not.toContain(`/jobs/${jobListingId}/`);
+        expect(await prisma.jobListing.count({ where: { AND: [openListings(), { id: jobListingId }] } })).toBe(0);
     });
 
     it('una captura no tapa lo que publica una fuente', async () => {
         const url = `https://captura.example.com/careers?gh_jid=${randomUUID()}`;
         const posting = { url, title: 'Captura data engineer', company: 'Captura Corp', description: 'x', location: null, posted: null };
-        const fake = (await captureJob(prisma, posting))!;
+        const fake = (await captureJob(prisma, 1, posting))!;
         const source = await prisma.source.upsert({ where: { key: 'captura-test' }, create: { key: 'captura-test', name: 'T', homepageUrl: 'https://example.com', requiresAttribution: false }, update: {} });
         const job = toJob({ key: 'captura-test', normalize: () => ({ title: posting.title, company: posting.company, description: 'real', applyUrl: url, locationText: null, postedAt: null }) } as unknown as Source, { id: '1', data: null }, new Date(0));
         if (typeof job === 'string') throw new Error(job);
@@ -90,7 +97,7 @@ describe('extensión y administración', () => {
         const real = await prisma.jobListing.findFirstOrThrow({ where: { sourceId: source.id } });
         expect(real.duplicateOfId).toBeNull();
         expect((await prisma.jobListing.findUniqueOrThrow({ where: { id: fake.id } })).duplicateOfId).toBe(real.id);
-        expect((await captureJob(prisma, posting))!.id).toBe(real.id);
+        expect((await captureJob(prisma, 1, posting))!.id).toBe(real.id);
         expect(canonicalUrl('https://a.com/?gh_jid=1')).not.toBe(canonicalUrl('https://a.com/?gh_jid=2'));
         expect(canonicalUrl('https://a.com/#/jobs/1')).not.toBe(canonicalUrl('https://a.com/#/jobs/2'));
     });

@@ -2,10 +2,10 @@ import { type ArgumentsHost, Catch, type CanActivate, type ExceptionFilter, type
 import type { Request, Response } from 'express';
 import { InertiaService } from '../inertia/inertia.service.js';
 
-const PASSWORD_TIMEOUT_MS = 3 * 60 * 60 * 1000;
+export const PASSWORD_TIMEOUT_MS = 3 * 60 * 60 * 1000;
 
 /** Stops a request that is not allowed yet and says where to send the person. */
-class Halt extends Error {
+export class Halt extends Error {
     constructor(
         readonly status: number,
         readonly url: string,

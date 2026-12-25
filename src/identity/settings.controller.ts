@@ -6,7 +6,7 @@ import { Mailer } from '../shared/mailer.js';
 import { PrismaService } from '../shared/prisma.service.js';
 import { sendVerification } from './emails.js';
 import { type Body as Form, email, invalid, profileErrors, required, text, throttled, toast } from './forms.js';
-import { PasswordConfirmed, SignedIn, Verified } from './guards.js';
+import { Halt, PASSWORD_TIMEOUT_MS, PasswordConfirmed, SignedIn, Verified } from './guards.js';
 import { checkPassword, passwordRulesAttribute } from './password.js';
 import { deleteAccount, exportData, grantConsent, policyVersion, PURPOSES, revokeConsent } from './privacy.js';
 import { destroy } from './session.js';
@@ -47,6 +47,11 @@ export class SettingsController {
         if (Object.keys(errors).length) return invalid(this.inertia, req, res, errors);
 
         const changed = address !== user.email;
+        // A borrowed session must not be enough to take the account over.
+        if (changed && user.emailVerifiedAt && user.password && Date.now() - (req.session.passwordConfirmedAt ?? 0) >= PASSWORD_TIMEOUT_MS) {
+            req.session.intended = '/settings/profile';
+            throw new Halt(423, '/user/confirm-password', 'Password confirmation required.');
+        }
         if (changed && (await throttled(this.inertia, req, res, `verify|${user.id}`, 6, 'email'))) return;
         // A verified account keeps its address until the new one is proved; an unverified one (a typo) changes at once.
         const waits = changed && user.emailVerifiedAt !== null;

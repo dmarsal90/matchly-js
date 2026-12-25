@@ -8,15 +8,19 @@ import type { PrismaService } from '../shared/prisma.service.js';
 import { withUserLock } from '../shared/user-lock.js';
 import { extractRequirements, type Job, type Requirements } from './requirements.js';
 import { type Candidate, score } from './scorer.js';
+import { CAPTURED } from '../ingest/store.js';
 
 type Listing = Prisma.JobListingGetPayload<object>;
 
-/** What anyone may see in lists, as a Prisma condition (search.ts holds the SQL one). */
-export const openListings = (): Prisma.JobListingWhereInput => ({
+/** Still on offer, wherever it came from: for what a person already tracks. */
+export const stillOpen = (): Prisma.JobListingWhereInput => ({
     status: 'open',
     duplicateOfId: null,
     sortAt: { gte: new Date(Date.now() - maxAgeDays() * 86_400_000) },
 });
+
+/** What anyone may see in lists (search.ts holds the SQL one). Pages captured by one person are theirs alone. */
+export const openListings = (): Prisma.JobListingWhereInput => ({ ...stillOpen(), source: { key: { not: CAPTURED } } });
 
 export async function candidateFor(prisma: PrismaService, userId: number): Promise<Candidate> {
     const profile = await prisma.profile.findUnique({ where: { userId } });

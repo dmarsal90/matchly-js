@@ -40,6 +40,7 @@ export async function signIn(req: Request, user: { id: number; sessionVersion: n
 export async function signOutEverywhere(prisma: PrismaService, userId: number, keep?: Request): Promise<void> {
     const { sessionVersion } = await prisma.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } });
     if (keep) keep.session.version = sessionVersion;
+    await prisma.extensionToken.deleteMany({ where: { userId } });
     await prisma.$executeRaw`DELETE FROM session WHERE sess->>'userId' = ${String(userId)} AND sid <> ${keep?.sessionID ?? ''}`;
 }
 

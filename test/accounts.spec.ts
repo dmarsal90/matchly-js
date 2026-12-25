@@ -251,6 +251,10 @@ describe('ajustes y datos personales', () => {
     it('el correo no cambia hasta abrir el enlace enviado al nuevo', async () => {
         const { id } = await make('cambio@cuentas.invalid', { createdAt: new Date(Date.now() - 400 * 86_400_000) });
         const web = await signedIn('cambio@cuentas.invalid');
+        // Without typing the password again the address cannot be changed.
+        expect((await web.send('patch', '/settings/profile', { name: 'X', email: 'nuevo@cuentas.invalid' })).headers.location).toBe('/user/confirm-password');
+        expect((await prisma.user.findUniqueOrThrow({ where: { id } })).pendingEmail).toBeNull();
+        await web.send('post', '/user/confirm-password', { password });
         await web.send('patch', '/settings/profile', { name: 'Eva M', email: 'nuevo@cuentas.invalid' });
         let user = await prisma.user.findUniqueOrThrow({ where: { id } });
         expect([user.name, user.email, user.emailVerifiedAt !== null]).toEqual(['Eva M', 'cambio@cuentas.invalid', true]);

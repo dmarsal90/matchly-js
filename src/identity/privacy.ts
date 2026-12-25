@@ -111,12 +111,19 @@ export async function deleteAccount(prisma: PrismaService, user: { id: number; e
     ]);
 }
 
-/** Data retention: accounts that never verified their e-mail. */
+/** Data retention: accounts that never verified their e-mail, expired reports and the CV text of inactive accounts. */
 export async function prune(prisma: PrismaService, now = Date.now()): Promise<number> {
     const days = Number(process.env.PRIVACY_UNVERIFIED_ACCOUNT_DAYS) || 30;
     const stale = await prisma.user.findMany({ where: { emailVerifiedAt: null, createdAt: { lt: new Date(now - days * 24 * 60 * 60 * 1000) } } });
     for (const user of stale) await deleteAccount(prisma, user);
     // A shared report is a snapshot of personal data: gone once its link stops working.
     await prisma.sharedReport.deleteMany({ where: { expiresAt: { lt: new Date(now) } } });
+    const months = Number(process.env.PRIVACY_INACTIVE_CV_TEXT_MONTHS) || 24;
+    const inactive = new Date(now);
+    inactive.setUTCMonth(inactive.getUTCMonth() - months);
+    await prisma.cvDocument.updateMany({
+        where: { extractedText: { not: null }, user: { OR: [{ lastActiveAt: { lt: inactive } }, { lastActiveAt: null, createdAt: { lt: inactive } }] } },
+        data: { extractedText: null },
+    });
     return stale.length;
 }

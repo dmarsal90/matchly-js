@@ -1,12 +1,13 @@
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../shared/prisma.service.js';
+import { CAPTURED } from '../ingest/store.js';
 import type { JobFilters } from './filters.js';
 
 export const maxAgeDays = () => Number(process.env.JOBS_MAX_AGE_DAYS) || 30;
 const since = (hours: number) => new Date(Date.now() - hours * 3_600_000);
 
 /** What anyone may see in lists: open, not a duplicate and recent. */
-export const visible = () => Prisma.sql`j.status = 'open' AND j.duplicate_of_id IS NULL AND j.sort_at >= ${since(maxAgeDays() * 24)}`;
+export const visible = () => Prisma.sql`j.status = 'open' AND j.duplicate_of_id IS NULL AND j.sort_at >= ${since(maxAgeDays() * 24)} AND j.source_id NOT IN (SELECT id FROM sources WHERE key = ${CAPTURED})`;
 
 function where(filters: JobFilters, viewerId?: number, among?: number[]): Prisma.Sql {
     const and: Prisma.Sql[] = [visible()];

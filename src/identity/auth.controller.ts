@@ -75,6 +75,8 @@ export class AuthController {
         const recovery = text(body?.recovery_code);
         const field = recovery ? 'recovery_code' : 'code';
         if (await throttled(this.inertia, req, res, `2fa|${pending.userId}`, 5, field)) return;
+        // And a daily limit: a stolen password must not buy thousands of guesses.
+        if (await throttled(this.inertia, req, res, `2fa-day|${pending.userId}`, 30, field, 86_400_000)) return;
 
         const user = await this.prisma.user.findUnique({ where: { id: pending.userId } });
         const ok = user?.twoFactorConfirmedAt && user.sessionVersion === pending.version && (recovery ? await acceptRecoveryCode(this.prisma, user, recovery) : await acceptCode(this.prisma, user, text(body?.code)));

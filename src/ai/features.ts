@@ -1,7 +1,7 @@
 // What the model is used for. Whatever it says is checked against what it was given.
 import { Logger } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
-import { openListings, rescoreJob } from '../matching/matches.js';
+import { rescoreJob, stillOpen } from '../matching/matches.js';
 import { plainText, type Requirements } from '../matching/requirements.js';
 import { skillsFrom } from '../profile/linkedin.js';
 import { detectSkills, normalizeSkill, skillLabel } from '../profile/skill-catalog.js';
@@ -94,7 +94,7 @@ export async function summarizeGithub(prisma: PrismaService, userId: number, rep
 
 /** Reads what a posting asks for with the model, keeps it and rescores that posting. */
 export async function refineRequirements(prisma: PrismaService, jobId: number): Promise<boolean> {
-    const job = await prisma.jobListing.findFirst({ where: { AND: [openListings(), { id: jobId }] } });
+    const job = await prisma.jobListing.findFirst({ where: { AND: [stillOpen(), { id: jobId }] } });
     const version = aiConfig().promptsVersion;
     const stored = job?.requirements as unknown as Requirements | null | undefined;
     if (!job || (stored?.source === 'ai' && stored.prompt_version === version)) return false;

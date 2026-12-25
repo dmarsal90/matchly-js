@@ -17,13 +17,14 @@ export interface Captured {
     posted: string | null;
 }
 
-export async function captureJob(prisma: PrismaService, page: Captured) {
+export async function captureJob(prisma: PrismaService, userId: number, page: Captured) {
     if (!/^https?:\/\//i.test(page.url) || !looksPublic(page.url)) return null;
     const canonical = canonicalUrl(page.url).slice(0, 2000);
     const original = async (job: { id: number; duplicateOfId: number | null }) => prisma.jobListing.findUniqueOrThrow({ where: { id: job.duplicateOfId ?? job.id } });
-    // What a real source says about this address wins over an earlier capture of it.
-    const first = (where: object) => prisma.jobListing.findFirst({ where: { canonicalUrl: canonical, ...where }, orderBy: { id: 'asc' } });
-    const existing = (await first({ source: { key: { not: CAPTURED } } })) ?? (await first({}));
+    // One record per person and address, so nobody reads what another one typed. A real source wins over it.
+    const externalId = sha256(`${userId}|${canonical}`);
+    const first = (where: object) => prisma.jobListing.findFirst({ where, orderBy: { id: 'asc' } });
+    const existing = (await first({ canonicalUrl: canonical, source: { key: { not: CAPTURED } } })) ?? (await first({ externalId, source: { key: CAPTURED } }));
     if (existing) return original(existing);
 
     const data = { name: 'Browser capture', homepageUrl: process.env.APP_URL || 'http://localhost', requiresAttribution: false };
@@ -32,7 +33,7 @@ export async function captureJob(prisma: PrismaService, page: Captured) {
     // Plain text from the page; if it brought HTML, the sanitizer below takes care of it.
     const description = /<[a-z][^<>]*>/i.test(page.description ?? '') ? page.description! : escapeHtml(page.description ?? '').replace(/\r?\n/g, '<br>');
     const draft = { title: page.title, company: page.company, description, applyUrl: page.url, locationText: page.location, postedAt: posted && posted.getTime() > 0 ? posted : null };
-    const job = toJob({ key: CAPTURED, normalize: () => draft } as unknown as Source, { id: sha256(canonical), data: null }, new Date(0));
+    const job = toJob({ key: CAPTURED, normalize: () => draft } as unknown as Source, { id: externalId, data: null }, new Date(0));
     if (typeof job === 'string') return null;
     await upsert(prisma, source.id, [job], new Date());
     const saved = await prisma.jobListing.findUnique({ where: { sourceId_externalId: { sourceId: source.id, externalId: job.externalId } } });
