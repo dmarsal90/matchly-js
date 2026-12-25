@@ -7,3 +7,12 @@ declare module 'pdfmake' {
     };
     export default pdfmake;
 }
+
+declare module 'fontkit' {
+    export interface Font {
+        unitsPerEm: number;
+        hasGlyphForCodePoint(code: number): boolean;
+        layout(text: string): { advanceWidth: number };
+    }
+    export function openSync(path: string): Font;
+}
