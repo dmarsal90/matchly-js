@@ -26,6 +26,8 @@ model User {
   emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz
   password        String?
   isAdmin         Boolean   @default(false) @map("is_admin")
+  // Notices pushed to the open app as they happen.
+  realtime        Boolean   @default(true)
   locale          String?   @db.VarChar(5)
   timezone        String?   @db.VarChar(64)
   lastActiveAt    DateTime? @map("last_active_at") @db.Timestamptz

@@ -27,6 +27,6 @@ export function sharedProps(req: Request): Record<string, unknown> {
         oauthProviders: enabledProviders(),
         notifications: user ? { unread: req.unread ?? 0 } : null,
         sidebarOpen: req.cookies?.sidebar_state !== 'false',
-        reverb: null,
+        live: Boolean(user?.emailVerifiedAt && user.realtime),
     };
 }

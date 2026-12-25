@@ -20,7 +20,7 @@ describe('páginas públicas', () => {
     ])('%s sirve %s', async (path, component) => {
         const res = await request(app.getHttpServer()).get(path).set(visit).expect(200);
         expect(res.body.component).toBe(component);
-        expect(res.body.props).toMatchObject({ name: 'Matchly', locale: 'es', auth: { user: null }, oauthProviders: [], reverb: null });
+        expect(res.body.props).toMatchObject({ name: 'Matchly', locale: 'es', auth: { user: null }, oauthProviders: [], live: false });
     });
 
     it('cambia el idioma y lo recuerda', async () => {

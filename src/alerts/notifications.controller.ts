@@ -67,6 +67,7 @@ export class NotificationsController {
     async preferences(@Req() req: Request, @Res() res: Response) {
         const userId = req.user!.id;
         await this.inertia.render(req, res, 'settings/Notifications', {
+            realtime: req.user!.realtime,
             email: (await this.prisma.consent.count({ where: { userId, purpose: 'email_alerts', revokedAt: null } })) > 0,
             alerts: await this.prisma.savedSearch.count({ where: { userId } }),
         });
@@ -81,6 +82,8 @@ export class NotificationsController {
             form.fail('email', 'required');
             return invalid(this.inertia, req, res, form.errors);
         }
+        const realtime = (body as { realtime?: unknown }).realtime;
+        if (realtime !== undefined) await this.prisma.user.update({ where: { id: req.user!.id }, data: { realtime: ticked(realtime) } });
         await (ticked(value) ? grantConsent : revokeConsent)(this.prisma, req.user!.id, 'email_alerts');
         return this.inertia.redirectBack(req, res, { flash: toast(req, 'alerts.preferences.saved') });
     }

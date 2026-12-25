@@ -2,6 +2,7 @@
 import { Logger } from '@nestjs/common';
 import { signPath } from '../identity/crypto.js';
 import type { Prisma, User } from '../generated/prisma/client.js';
+import { publish } from './live.js';
 import { slug } from '../jobs/resource.js';
 import { type Locale, locales, trans, transChoice } from '../shared/i18n.js';
 import type { Mail, Mailer } from '../shared/mailer.js';
@@ -17,7 +18,8 @@ export const jobUrl = (job: { id: number; title: string; company: string }) => a
 export const longDate = (locale: Locale, date: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(date);
 
 export async function notify({ prisma, mailer }: Delivery, user: User, data: Prisma.InputJsonObject, mail: (() => Omit<Mail, 'to'>) | null) {
-    await prisma.notification.create({ data: { userId: user.id, data } });
+    const { id } = await prisma.notification.create({ data: { userId: user.id, data } });
+    if (user.realtime) publish(user.id, { id, ...data });
     if (!mail || !(await prisma.consent.count({ where: { userId: user.id, purpose: 'email_alerts', revokedAt: null } }))) return;
     try {
         await mailer.send({ to: user.email, ...mail() });

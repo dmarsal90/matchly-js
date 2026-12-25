@@ -56,8 +56,13 @@ test('ajustes, doble factor y llave de acceso', async ({ page, context }) => {
         await page.screenshot({ path: `test-results-shots/settings-${path}.png`, fullPage: true });
     }
 
+    // The bell keeps a websocket open, and a new notice would arrive through it.
+    const opening = page.waitForEvent('websocket', (socket) => socket.url().endsWith('/live'));
     await page.goto('/applications');
     await expect(page.locator('h1, h2').first()).toBeVisible();
+    const socket = await opening;
+    await page.waitForTimeout(500);
+    expect(socket.isClosed()).toBe(false);
 
     await page.goto('/market');
     await expect(page.locator('h1, h2').first()).toBeVisible();
