@@ -13,6 +13,8 @@ export const TASKS = {
     extract_job_requirements: { tier: 'fast', maxOutput: 1500, maxInput: 12_000, system: true },
     structure_cv: { tier: 'fast', maxOutput: 4000, maxInput: 20_000, system: false },
     summarize_github: { tier: 'fast', maxOutput: 1200, maxInput: 15_000, system: false },
+    tailor_cv: { tier: 'quality', maxOutput: 3000, maxInput: 20_000, system: false },
+    cover_letter: { tier: 'quality', maxOutput: 1500, maxInput: 20_000, system: false },
 } satisfies Record<string, { tier: Tier; maxOutput: number; maxInput: number; system: boolean }>;
 export type Task = keyof typeof TASKS;
 

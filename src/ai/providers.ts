@@ -128,7 +128,7 @@ async function gemini(config: ProviderConfig, c: Completion): Promise<Answer> {
                 {
                     systemInstruction: { parts: [{ text: withSchema(c) }] },
                     contents: [{ role: 'user', parts: [{ text: c.input }] }],
-                    generationConfig: { responseMimeType: 'application/json', maxOutputTokens: c.maxTokens, temperature: 0.2, ...(!model.startsWith('gemini-2') && { thinkingConfig: { thinkingLevel: 'low' } }) },
+                    generationConfig: { responseMimeType: 'application/json', maxOutputTokens: c.maxTokens + 2000, temperature: 0.2, ...(!model.startsWith('gemini-2') && { thinkingConfig: { thinkingLevel: 'low' } }) },
                 },
                 c.timeoutMs,
             )) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number } };
