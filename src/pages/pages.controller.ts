@@ -1,8 +1,21 @@
-import { Body, Controller, Get, HttpCode, Post, Put, Req, Res } from '@nestjs/common';
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { Body, Controller, Get, HttpCode, Post, Put, Req, Res, UnprocessableEntityException } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { hit } from '../identity/login-throttle.js';
+import { remember } from '../jobs/search.js';
+import { openListings } from '../matching/matches.js';
 import { InertiaService } from '../inertia/inertia.service.js';
 import { isLocale, resolveLocale, trans } from '../shared/i18n.js';
 import { PrismaService } from '../shared/prisma.service.js';
+
+const METRICS = ['LCP', 'INP', 'CLS', 'TTFB'];
+/** The pages that exist: a beacon can name no other, which keeps the table small. */
+const PAGES = new Set(
+    readdirSync(fileURLToPath(new URL('../../resources/js/pages', import.meta.url)), { recursive: true, encoding: 'utf8' })
+        .filter((file) => file.endsWith('.vue'))
+        .map((file) => file.slice(0, -4).replaceAll('\\', '/')),
+);
 
 @Controller()
 export class PagesController {
@@ -12,8 +25,13 @@ export class PagesController {
     ) {}
 
     @Get()
-    home(@Req() req: Request, @Res() res: Response) {
-        return this.inertia.render(req, res, 'Welcome', { jobSources: [] });
+    async home(@Req() req: Request, @Res() res: Response) {
+        const jobSources = await remember('jobs:open-by-source', 600, async () => {
+            const counts = await this.prisma.jobListing.groupBy({ by: ['sourceId'], where: openListings(), _count: { _all: true }, orderBy: { _count: { sourceId: 'desc' } } });
+            const names = new Map((await this.prisma.source.findMany({ select: { id: true, name: true } })).map((s) => [s.id, s.name]));
+            return counts.map((c) => ({ name: names.get(c.sourceId)!, count: c._count._all }));
+        });
+        return this.inertia.render(req, res, 'Welcome', { jobSources });
     }
 
     @Get('privacy')
@@ -42,10 +60,20 @@ export class PagesController {
         );
     }
 
-    // shortcut: web vitals are accepted and dropped; store them when the admin panel shows them (phase 7).
+    /** Real-user metrics: only the metric, the page component and the value, added up per day. */
     @Post('vitals')
     @HttpCode(204)
-    vitals(): void {}
+    async vitals(@Body() body: { metric?: unknown; page?: unknown; value?: unknown } | undefined, @Req() req: Request): Promise<void> {
+        // Over the limit it is dropped without a word: an error would only litter the visitor's console.
+        if (hit(`vitals|${req.ip}`, 60)) return;
+        const { metric, page, value } = body ?? {};
+        if (typeof metric !== 'string' || !METRICS.includes(metric) || typeof page !== 'string' || !PAGES.has(page) || typeof value !== 'number' || !(value >= 0 && value <= 60_000)) throw new UnprocessableEntityException();
+        // CLS is a small unitless score: kept as thousandths.
+        const amount = Math.round(value * (metric === 'CLS' ? 1000 : 1));
+        await this.prisma.$executeRaw`
+            INSERT INTO web_vitals (day, metric, page, samples, total, worst) VALUES (CURRENT_DATE, ${metric}, ${page}, 1, ${amount}, ${amount})
+            ON CONFLICT (day, metric, page) DO UPDATE SET samples = web_vitals.samples + 1, total = web_vitals.total + EXCLUDED.total, worst = GREATEST(web_vitals.worst, EXCLUDED.worst)`;
+    }
 
     @Put('locale')
     async locale(@Body() body: { locale?: unknown }, @Req() req: Request, @Res() res: Response) {

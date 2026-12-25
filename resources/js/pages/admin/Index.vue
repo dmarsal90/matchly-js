@@ -55,10 +55,14 @@ const sections: Record<string, string> = {
     companies: 'ATS companies',
     runs: 'Ingestion runs',
     users: 'Users',
+    vitals: 'Web vitals',
 };
 // State words are shown as coloured pills.
 const tones: Record<string, string> = {
     yes: 'text-success',
+    good: 'text-success',
+    'needs work': 'text-warning',
+    poor: 'text-destructive',
     open: 'text-success',
     succeeded: 'text-success',
     flagged: 'text-destructive',

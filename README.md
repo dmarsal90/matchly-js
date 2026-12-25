@@ -28,6 +28,7 @@ Los planes gratuitos cambian: compruébalos antes de empezar.
    - Build: `npm ci --include=dev && npm run build && npx prisma migrate deploy`
    - Start: `npm start`
    - *Secret file* `prod-ca-2021.crt` con el certificado.
+   - La app no usa la *Data API* de Supabase; las migraciones activan RLS sin políticas para que no sirva las tablas, y puedes además desactivarla en el panel.
 3. **Variables de entorno** en Render:
    - `NODE_ENV=production`, `APP_URL=https://<tu-servicio>.onrender.com`
    - `APP_KEY`: 32 bytes o más (`openssl rand -base64 32`). No la cambies después: cifra los CV y las claves.
@@ -54,7 +55,16 @@ npm run jobs:close-expired      # cierra las más antiguas que JOBS_MAX_AGE_DAYS
 npm run jobs:check-links        # cierra las que ya no existen en su web
 ```
 
-Antes de activar una fuente, revisa sus condiciones en [docs/job-source-terms.md](docs/job-source-terms.md). Las empresas cuyos portales se leen están en la tabla `ats_companies`.
+Antes de activar una fuente, revisa sus condiciones en [docs/job-source-terms.md](docs/job-source-terms.md). Las empresas cuyos portales se leen se gestionan en `/admin/companies`.
+
+## Mantenimiento
+
+```bash
+npm run jobs:sources                       # estado de cada fuente
+npm run matching:recalculate [id]          # vuelve a puntuar (todos o un usuario)
+npm run jobs:extract-requirements [ai] [n] # requisitos que faltan; con «ai» gasta el presupuesto de IA
+npm run courses:check                      # enlaces de cursos que ya no responden
+```
 
 ## Comprobaciones
 

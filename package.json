@@ -112,6 +112,10 @@
     "users:admin": "tsx src/identity/admin-cli.ts",
     "ingest": "tsx src/ingest/cli.ts ingest",
     "jobs:close-expired": "tsx src/ingest/cli.ts close-expired",
-    "jobs:check-links": "tsx src/ingest/cli.ts check-links"
+    "jobs:check-links": "tsx src/ingest/cli.ts check-links",
+    "jobs:sources": "tsx src/tasks/cli.ts sources",
+    "jobs:extract-requirements": "tsx src/tasks/cli.ts extract",
+    "matching:recalculate": "tsx src/tasks/cli.ts recalculate",
+    "courses:check": "tsx src/tasks/cli.ts courses"
   }
 }

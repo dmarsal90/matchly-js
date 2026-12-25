@@ -118,6 +118,7 @@ export async function prune(prisma: PrismaService, now = Date.now()): Promise<nu
     for (const user of stale) await deleteAccount(prisma, user);
     // A shared report is a snapshot of personal data: gone once its link stops working.
     await prisma.sharedReport.deleteMany({ where: { expiresAt: { lt: new Date(now) } } });
+    await prisma.webVital.deleteMany({ where: { day: { lt: new Date(now - 7 * 24 * 60 * 60 * 1000) } } });
     const months = Number(process.env.PRIVACY_INACTIVE_CV_TEXT_MONTHS) || 24;
     const inactive = new Date(now);
     inactive.setUTCMonth(inactive.getUTCMonth() - months);

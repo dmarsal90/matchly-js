@@ -6,6 +6,7 @@ import { captureJob } from '../src/extension/capture.js';
 import { encrypt } from '../src/identity/crypto.js';
 import { toJob } from '../src/ingest/pipeline.js';
 import type { Source } from '../src/ingest/source.js';
+import { forget } from '../src/jobs/search.js';
 import { openListings } from '../src/matching/matches.js';
 import { upsert } from '../src/ingest/store.js';
 import { canonicalUrl } from '../src/ingest/text.js';
@@ -113,6 +114,34 @@ describe('extensión y administración', () => {
         expect(await prisma.user.count({ where: { id: plain.user.id } })).toBe(0);
         await admin.web.send('post', '/admin/companies', { platform: 'lever', identifier: '..', name: 'x' }, '/admin/companies');
         expect(await prisma.atsCompany.count({ where: { identifier: '..' } })).toBe(0);
+    });
+
+    it('las métricas web se suman por página y el panel las muestra', async () => {
+        await prisma.webVital.deleteMany();
+        const beacon = (body: object) => request(app.getHttpServer()).post('/vitals').send(body);
+        expect((await beacon({ metric: 'LCP', page: 'jobs/Index', value: 2000 })).status).toBe(204);
+        await beacon({ metric: 'LCP', page: 'jobs/Index', value: 4000 });
+        await beacon({ metric: 'CLS', page: 'Welcome', value: 0.3 });
+        for (const bad of [{ metric: 'FID', page: 'Welcome', value: 1 }, { metric: 'LCP', page: 'no/such', value: 1 }, { metric: 'LCP', page: 'Welcome', value: -1 }, { metric: 'LCP', page: 'Welcome', value: 'x' }]) expect((await beacon(bad)).status).toBe(422);
+        const { web } = await signedIn(true);
+        const rows = (await web.get('/admin/vitals')).body.props.rows.data.map((r: { cells: unknown[] }) => r.cells);
+        expect(rows).toEqual([
+            ['CLS', 'Welcome', 1, '0.300', '0.300', 'poor'],
+            ['LCP', 'jobs/Index', 2, '3000 ms', '4000 ms', 'needs work'],
+        ]);
+    });
+
+    it('la portada cuenta las ofertas abiertas por fuente', async () => {
+        forget();
+        const home = await (await browser(app)).get('/');
+        const total = await prisma.jobListing.count({ where: openListings() });
+        const sum = home.body.props.jobSources.reduce((n: number, s: { count: number }) => n + s.count, 0);
+        expect(sum).toBe(total);
+        expect(total).toBeGreaterThan(0);
+    });
+
+    it('todas las tablas tienen seguridad por filas, para que la API de datos de Supabase no las sirva', async () => {
+        expect(await prisma.$queryRaw`SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND NOT rowsecurity`).toEqual([]);
     });
 
     it('el panel filtra y ordena, y edita y borra empresas', async () => {

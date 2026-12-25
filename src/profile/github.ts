@@ -1,5 +1,5 @@
 // Public data of one GitHub account, through the official API.
-// shortcut: no response cache or README reading; add them with the AI summary (phase 4).
+// shortcut: no response cache; add one with ETags if the anonymous hourly limit is reached often.
 import { ImportFailed } from './import-failed.js';
 import { packagesIn } from './manifests.js';
 import { isIgnoredLanguage, normalizeSkill, packageSkill, skillLabel } from './skill-catalog.js';
@@ -21,6 +21,18 @@ const MARKERS: Record<string, string> = {
     'serverless.yml': 'serverless', 'tailwind.config.js': 'tailwindcss', 'tailwind.config.ts': 'tailwindcss', 'vite.config.ts': 'vite', 'vite.config.js': 'vite',
     'phpunit.xml': 'phpunit', 'phpunit.xml.dist': 'phpunit', artisan: 'laravel', '.gitlab-ci.yml': 'gitlab-ci', Jenkinsfile: 'jenkins',
 };
+
+/** The prose of a README: images, badges, HTML and link targets dropped. */
+const excerpt = (readme: string) =>
+    readme
+        .slice(0, 20_000)
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+        .replace(/<[^>]+>/g, '')
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+        .slice(0, 1500);
 
 interface Repo {
     name: string;
@@ -108,6 +120,9 @@ export async function readGithub(username: string, token: string | null) {
             for (const name of packagesIn(entry.name, contents)) add(packageSkill(MANIFESTS[entry.name], name), 'dependency');
         }
 
+        // Costs a call each, so only with a token and only for the latest few; the AI summary reads them.
+        const readme: string | null = authenticated && repositories.length < 8 ? ((await get(`${base}/readme`, true)) as string | null) : null;
+
         const pushed = new Date(repo.pushed_at!).getTime();
         const created = new Date(repo.created_at ?? repo.pushed_at!).getTime();
         for (const [slug, found] of signals) {
@@ -125,6 +140,7 @@ export async function readGithub(username: string, token: string | null) {
             languages,
             topics,
             manifests,
+            readme_excerpt: readme === null ? null : excerpt(readme),
             stars: repo.stargazers_count ?? 0,
             archived: Boolean(repo.archived),
             pushed_at: repo.pushed_at,

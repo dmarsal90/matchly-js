@@ -71,7 +71,7 @@ test('ajustes, doble factor y llave de acceso', async ({ page, context }) => {
     try {
         for (const width of [1280, 390]) {
             await page.setViewportSize({ width, height: 800 });
-            for (const section of ['', '/jobs', '/sources', '/companies', '/users', '/runs']) {
+            for (const section of ['', '/jobs', '/sources', '/companies', '/users', '/runs', '/vitals']) {
                 await page.goto(`/admin${section}`);
                 await expect(page.locator('h1')).toBeVisible();
                 expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
