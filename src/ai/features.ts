@@ -78,9 +78,13 @@ export async function summarizeGithub(prisma: PrismaService, userId: number, rep
     }
     const source = sourceText(input);
     const names = new Set(repositories.map((r) => r.name));
+    const shown = new Set(detectSkills(input).map(([slug]) => slug));
+    // A summary is a paraphrase, so its words are not compared: it may not name a technology or a figure the repositories don't.
+    const faithful = (summary: string) =>
+        detectSkills(summary).every(([slug]) => shown.has(slug)) && (summary.match(/\d+/g) ?? []).every((figure) => input.includes(figure));
     const data = answer.data as { summary: string; technologies: string[]; project_types: string[]; highlights: { repository: string; note: string }[] };
     return {
-        summary: source.overlap(data.summary) >= 0.5 ? data.summary : null,
+        summary: faithful(data.summary) ? data.summary : null,
         technologies: data.technologies.filter(source.contains),
         project_types: data.project_types,
         highlights: data.highlights.filter((h) => names.has(h.repository)),

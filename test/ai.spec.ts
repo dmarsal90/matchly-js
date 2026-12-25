@@ -1,7 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { refineRequirements } from '../src/ai/features.js';
+import { refineRequirements, summarizeGithub } from '../src/ai/features.js';
 import { AiUnavailable, runAi } from '../src/ai/gateway.js';
 import { forStructuredOutput, invalidAt } from '../src/ai/schema.js';
 import { encrypt } from '../src/identity/crypto.js';
@@ -152,6 +152,18 @@ describe('IA', () => {
         vi.stubEnv('AI_SYSTEM_MONTHLY_BUDGET_USD', '0.0000001');
         vi.stubEnv('GEMINI_MODEL_FAST', 'modelo-sin-precio');
         await expect(runAi(prisma, 'summarize_github', 'PHP')).rejects.toEqual(new AiUnavailable('budget_exceeded'));
+    });
+
+    it('acepta un resumen parafraseado y descarta el que inventa tecnologías o cifras', async () => {
+        vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
+        const repos = [{ name: 'shop-api', languages: ['PHP'], topics: ['laravel'] }];
+        const summaryFor = async (summary: string) => {
+            anthropic({ summary, technologies: [], project_types: [], highlights: [] });
+            return (await summarizeGithub(prisma, 0, repos))?.summary;
+        };
+        expect(await summaryFor('Builds backend services for online stores with PHP and Laravel.')).toContain('PHP');
+        expect(await summaryFor('Builds services with PHP and Kubernetes.')).toBeNull();
+        expect(await summaryFor('Serves 5000 customers with PHP.')).toBeNull();
     });
 
     it('sin claves no hay IA', async () => {
