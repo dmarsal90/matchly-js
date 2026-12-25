@@ -1,3 +1,4 @@
+import { companyKey } from '../applications/company.js';
 import { aiConfig } from '../ai/config.js';
 import { refineLater } from '../ai/features.js';
 import { aiAvailable } from '../ai/gateway.js';
@@ -71,20 +72,22 @@ export class JobsController {
         const page = parsePage(req.query.page);
         const groups = await groupCounts(this.prisma, filters, viewerId);
         const { ids, total } = await searchIds(this.prisma, filters, page, groups, viewerId);
-        const [rows, seen, matches, sources, tag, cities] = await Promise.all([
+        const [rows, seen, matches, sources, tag, cities, tracked] = await Promise.all([
             this.prisma.jobListing.findMany({ where: { id: { in: ids } }, include: withSource }),
             req.user ? this.prisma.jobView.findMany({ where: { userId: req.user.id, jobListingId: { in: ids } } }) : [],
             viewerId ? this.prisma.jobMatch.findMany({ where: { userId: viewerId, jobListingId: { in: ids } } }) : [],
             this.prisma.source.findMany({ where: { enabled: true }, orderBy: { name: 'asc' }, select: { key: true, name: true } }),
             popularTags(this.prisma),
             places(this.prisma),
+            viewerId ? this.prisma.application.findMany({ where: { userId: viewerId, jobListingId: { in: ids } }, select: { jobListingId: true, status: true } }) : [],
         ]);
+        const statusOf = new Map(tracked.map((row) => [row.jobListingId, row.status]));
         const viewed = new Set(seen.map((view) => view.jobListingId));
         const byId = new Map(rows.map((row) => [row.id, row]));
         const scored = new Map(matches.map((match) => [match.jobListingId, match]));
 
         await this.inertia.render(req, res, 'jobs/Index', {
-            jobs: paginate(ids.map((id) => jobResource(byId.get(id)!, viewed.has(id), false, scored.get(id))), total, page, filters.per_page),
+            jobs: paginate(ids.map((id) => jobResource(byId.get(id)!, viewed.has(id), false, scored.get(id), statusOf.get(id))), total, page, filters.per_page),
             groups,
             filters,
             ineligible: viewerId && filters.tab ? await ineligibleSummary(this.prisma, viewerId) : null,
@@ -110,8 +113,10 @@ export class JobsController {
         const requirements = await requirementsOf(this.prisma, job);
         if (open && requirements.source !== 'ai' && aiConfig().jobRequirements === 'lazy' && (await aiAvailable(this.prisma))) refineLater(this.prisma, job.id);
         const match = req.user ? await matchOf(this.prisma, req.user.id, job.id, open, ghost !== null) : null;
+        const tracked = req.user ? await this.prisma.application.findUnique({ where: { userId_jobListingId: { userId: req.user.id, jobListingId: job.id } } }) : null;
+        const notes = req.user ? await this.prisma.companyNote.findMany({ where: { userId: req.user.id, companyKey: companyKey(job.company) }, orderBy: { id: 'asc' } }) : [];
         await this.inertia.render(req, res, 'jobs/Show', {
-            job: jobResource(job, Boolean(req.user), true, match),
+            job: jobResource(job, Boolean(req.user), true, match, tracked?.status),
             isOpen: open,
             applyOptions: await applyOptions(this.prisma, job),
             salaryBenchmark: await salaryBenchmark(this.prisma, job),
@@ -119,7 +124,7 @@ export class JobsController {
             requirements,
             match,
             ghost,
-            companyNotes: [],
+            companyNotes: notes.map((note) => ({ id: note.id, fact: note.fact, source_url: note.sourceUrl, origin: note.origin, approved: note.approved })),
             quickApply: req.user ? { ...(await quickApply(this.prisma, req.user.id)), packages: 0, latest_package_id: null } : null,
         });
     }

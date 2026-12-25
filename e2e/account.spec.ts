@@ -56,6 +56,9 @@ test('ajustes, doble factor y llave de acceso', async ({ page, context }) => {
         await page.screenshot({ path: `test-results-shots/settings-${path}.png`, fullPage: true });
     }
 
+    await page.goto('/applications');
+    await expect(page.locator('h1, h2').first()).toBeVisible();
+
     await page.goto('/market');
     await expect(page.locator('h1, h2').first()).toBeVisible();
 

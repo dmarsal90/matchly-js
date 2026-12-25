@@ -54,6 +54,19 @@ export async function exportData(prisma: PrismaService, userId: number): Promise
                 task: u.task, provider: u.provider, model: u.model, key: u.keyOwner, input_tokens: u.inputTokens, output_tokens: u.outputTokens,
                 cost_usd: u.costUsd.toNumber(), success: u.success, at: u.createdAt,
             })),
+            applications: {
+                applications: (await prisma.application.findMany({ where: { userId }, include: { job: true, events: { orderBy: { id: 'asc' } } }, orderBy: { id: 'asc' } })).map((a) => ({
+                    job: { title: a.job.title, company: a.job.company, url: a.job.applyUrl },
+                    status: a.status,
+                    notes: a.notes,
+                    applied_at: a.appliedAt,
+                    deadline_on: a.deadlineOn?.toISOString().slice(0, 10) ?? null,
+                    history: a.events.map((e) => ({ type: e.type, status: e.status, round: e.round, note: e.note, occurred_at: e.occurredAt })),
+                    created_at: a.createdAt,
+                })),
+                company_notes: (await prisma.companyNote.findMany({ where: { userId }, orderBy: { id: 'asc' } })).map((n) => ({ company: n.company, fact: n.fact, source_url: n.sourceUrl, origin: n.origin, approved: n.approved })),
+                viewed_jobs: await prisma.jobView.count({ where: { userId } }),
+            },
             matches: {
                 scores: (await prisma.jobMatch.findMany({ where: { userId }, orderBy: { score: 'desc' }, include: { job: { select: { title: true, company: true } } } })).map((m) => ({
                     job: `${m.job.title} · ${m.job.company}`,
