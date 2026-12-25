@@ -16,7 +16,7 @@ export function sanitize(html: string): string {
         .trim();
 }
 
-const TRACKING = ['ref', 'referrer', 'source', 'src', 'gh_src', 'gh_jid', 'lever-source', 'lever-origin', 'fbclid', 'gclid', 'mc_cid', 'mc_eid', 'oga', 'trid', 'iis', 'iisn'];
+const TRACKING = ['ref', 'referrer', 'source', 'src', 'gh_src', 'lever-source', 'lever-origin', 'fbclid', 'gclid', 'mc_cid', 'mc_eid', 'oga', 'trid', 'iis', 'iisn'];
 
 /** The same page reached by different links gives the same string. */
 export function canonicalUrl(url: string): string {
@@ -27,7 +27,9 @@ export function canonicalUrl(url: string): string {
     }
     parsed.searchParams.sort();
     const query = parsed.searchParams.toString();
-    return `https://${parsed.host.replace(/^www\./, '')}${parsed.pathname.replace(/\/+$/, '')}${query ? `?${query}` : ''}`;
+    // `#/jobs/1` is a page of its own in single-page sites; other fragments are anchors.
+    const route = /^#!?\//.test(parsed.hash) ? parsed.hash : '';
+    return `https://${parsed.host.replace(/^www\./, '')}${parsed.pathname.replace(/\/+$/, '')}${query ? `?${query}` : ''}${route}`;
 }
 
 const SUFFIXES = ['inc', 'incorporated', 'llc', 'ltd', 'limited', 'gmbh', 'ag', 'sa', 'sas', 'sl', 'srl', 'bv', 'oy', 'ab', 'plc', 'corp', 'corporation', 'co', 'company', 'pty', 'kg', 'se'];

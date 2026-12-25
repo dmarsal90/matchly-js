@@ -43,7 +43,7 @@ interface Row {
 }
 const when = (date: Date | null) => (date ? date.toISOString().slice(0, 16).replace('T', ' ') : null);
 const post = (label: string, url: string, confirm = false): Action => ({ label, method: 'post', url, confirm });
-const text = (value: unknown) => (typeof value === 'string' ? value.trim().slice(0, 100) : '');
+const text = (value: unknown) => (typeof value === 'string' ? value.replaceAll('\0', '').trim().slice(0, 100) : '');
 
 @Controller('admin')
 @UseGuards(SignedIn, Verified, AdminOnly)

@@ -2,7 +2,12 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { captureJob } from '../src/extension/capture.js';
 import { encrypt } from '../src/identity/crypto.js';
+import { toJob } from '../src/ingest/pipeline.js';
+import type { Source } from '../src/ingest/source.js';
+import { upsert } from '../src/ingest/store.js';
+import { canonicalUrl } from '../src/ingest/text.js';
 import { hashPassword } from '../src/identity/password.js';
 import { PrismaService } from '../src/shared/prisma.service.js';
 import { browser, testApp } from './helpers.js';
@@ -61,6 +66,33 @@ describe('extensión y administración', () => {
         expect(answer.body).toMatchObject({ source: 'rules' });
         expect(answer.body.answer).toContain('Acme');
         expect((await api(`packages/${draft.id}/resume.pdf`)).headers['content-type']).toBe('application/pdf');
+
+        // The browser's session is not a way in, another person's package does not exist, and a deleted token is dead.
+        const other = await signedIn();
+        expect((await other.web.get('/api/extension/packages')).status).toBe(401);
+        await other.web.send('post', '/settings/extension', { name: 'Otro' }, '/settings/extension');
+        const theirs = (await other.web.get('/settings/extension')).body.props.newToken as string;
+        for (const path of ['fields', 'resume.pdf']) expect((await api(`packages/${draft.id}/${path}`, theirs)).status).toBe(404);
+        const mine = await prisma.extensionToken.findFirstOrThrow({ where: { userId: user.id } });
+        expect((await other.web.send('delete', `/settings/extension/${mine.id}`, {}, '/settings/extension')).status).toBe(403);
+        await web.send('delete', `/settings/extension/${mine.id}`, {}, '/settings/extension');
+        expect((await api('packages')).status).toBe(401);
+    });
+
+    it('una captura no tapa lo que publica una fuente', async () => {
+        const url = `https://captura.example.com/careers?gh_jid=${randomUUID()}`;
+        const posting = { url, title: 'Captura data engineer', company: 'Captura Corp', description: 'x', location: null, posted: null };
+        const fake = (await captureJob(prisma, posting))!;
+        const source = await prisma.source.upsert({ where: { key: 'captura-test' }, create: { key: 'captura-test', name: 'T', homepageUrl: 'https://example.com', requiresAttribution: false }, update: {} });
+        const job = toJob({ key: 'captura-test', normalize: () => ({ title: posting.title, company: posting.company, description: 'real', applyUrl: url, locationText: null, postedAt: null }) } as unknown as Source, { id: '1', data: null }, new Date(0));
+        if (typeof job === 'string') throw new Error(job);
+        await upsert(prisma, source.id, [job], new Date());
+        const real = await prisma.jobListing.findFirstOrThrow({ where: { sourceId: source.id } });
+        expect(real.duplicateOfId).toBeNull();
+        expect((await prisma.jobListing.findUniqueOrThrow({ where: { id: fake.id } })).duplicateOfId).toBe(real.id);
+        expect((await captureJob(prisma, posting))!.id).toBe(real.id);
+        expect(canonicalUrl('https://a.com/?gh_jid=1')).not.toBe(canonicalUrl('https://a.com/?gh_jid=2'));
+        expect(canonicalUrl('https://a.com/#/jobs/1')).not.toBe(canonicalUrl('https://a.com/#/jobs/2'));
     });
 
     it('el panel es solo para administradores, que moderan sin poder quitarse a sí mismos', async () => {

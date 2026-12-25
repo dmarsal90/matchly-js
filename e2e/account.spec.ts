@@ -67,7 +67,7 @@ test('ajustes, doble factor y llave de acceso', async ({ page, context }) => {
 
     // The admin panel fits a desktop and a phone screen.
     const size = page.viewportSize()!;
-    execFileSync('npm', ['run', 'users:admin', '--', 'demo@example.com']);
+    execFileSync('npm', ['run', 'users:admin', 'grant', 'demo@example.com']);
     try {
         for (const width of [1280, 390]) {
             await page.setViewportSize({ width, height: 800 });
@@ -79,7 +79,7 @@ test('ajustes, doble factor y llave de acceso', async ({ page, context }) => {
             }
         }
     } finally {
-        execFileSync('npm', ['run', 'users:admin', '--', 'demo@example.com', '--revoke']);
+        execFileSync('npm', ['run', 'users:admin', 'revoke', 'demo@example.com']);
     }
     await page.setViewportSize(size);
 
