@@ -1,3 +1,4 @@
+import { hit } from './login-throttle.js';
 import { type Locale, trans } from '../shared/i18n.js';
 import type { Mailer } from '../shared/mailer.js';
 import { sha256, signPath } from './crypto.js';
@@ -6,7 +7,11 @@ export const RESET_MINUTES = 60;
 
 const compose = (locale: Locale, ...paragraphs: string[]) => [trans(locale, 'Hello!'), ...paragraphs, `${trans(locale, 'Regards,')}\nMatchly`].join('\n\n');
 
+/** A few account messages a day to one address: nobody's inbox can be filled from here. */
+const flooded = (address: string) => hit(`mail|${address}`, 5, 86_400_000) > 0;
+
 export function sendVerification(mailer: Mailer, locale: Locale, user: { id: number; email: string }): Promise<void> {
+    if (flooded(user.email)) return Promise.resolve();
     const link = `${process.env.APP_URL}${signPath(`/email/verify/${user.id}/${sha256(user.email)}`, 60)}`;
     return mailer.send({
         to: user.email,
@@ -16,6 +21,7 @@ export function sendVerification(mailer: Mailer, locale: Locale, user: { id: num
 }
 
 export function sendPasswordReset(mailer: Mailer, locale: Locale, address: string, token: string): Promise<void> {
+    if (flooded(address)) return Promise.resolve();
     const link = `${process.env.APP_URL}/reset-password/${token}?email=${encodeURIComponent(address)}`;
     return mailer.send({
         to: address,

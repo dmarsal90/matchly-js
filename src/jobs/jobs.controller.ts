@@ -7,6 +7,7 @@ import { Controller, Get, Logger, NotFoundException, Param, Req, Res } from '@ne
 import type { Request, Response } from 'express';
 import { InertiaService } from '../inertia/inertia.service.js';
 import { paginate, parsePage } from '../shared/paginate.js';
+import { CAPTURED } from '../ingest/store.js';
 import { openListings, requirementsOf, scoreJob } from '../matching/matches.js';
 import type { MatchResult } from '../matching/scorer.js';
 import { verdict } from '../matching/verdict.js';
@@ -104,6 +105,8 @@ export class JobsController {
         if (!job) throw new NotFoundException();
         if (job.duplicateOfId) return res.redirect(301, `/jobs/${job.duplicateOfId}`);
         if (job.status === 'flagged' && !req.user?.isAdmin) throw new NotFoundException();
+        // Nobody else can be sent to a page that one person captured.
+        if (job.source.key === CAPTURED && !req.user?.isAdmin && !(req.user && (await this.prisma.application.count({ where: { userId: req.user.id, jobListingId: job.id } })))) throw new NotFoundException();
 
         if (req.user) {
             const key = { userId: req.user.id, jobListingId: job.id };

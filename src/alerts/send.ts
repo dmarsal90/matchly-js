@@ -4,7 +4,7 @@ import { companyKey } from '../applications/company.js';
 import { followUpDraft } from '../applications/follow-up.js';
 import { parseFilters } from '../jobs/filters.js';
 import { matchingIds } from '../jobs/search.js';
-import { openListings } from '../matching/matches.js';
+import { openListings, stillOpen } from '../matching/matches.js';
 import type { User } from '../generated/prisma/client.js';
 import { alertMail, type AlertJob, type Delivery, localeOf, longDate, notify, radarMail, reminderMail } from './notify.js';
 
@@ -103,7 +103,7 @@ export async function sendFollowUps(to: Delivery, now = new Date()): Promise<num
     const days = Number(process.env.FOLLOW_UP_DAYS) || 10;
     const cutoff = new Date(now.getTime() - days * DAY);
     const due = await to.prisma.application.findMany({
-        where: { status: 'applied', appliedAt: { lte: cutoff }, job: openListings() },
+        where: { status: 'applied', appliedAt: { lte: cutoff }, job: stillOpen() },
         include: { user: true, job: true, events: { where: { type: 'follow_up' }, orderBy: { occurredAt: 'asc' } } },
     });
     return each('follow-up', due, async (application) => {

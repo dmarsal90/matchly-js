@@ -92,7 +92,7 @@ export class ExtensionApiController {
         const location = form.string('location', 300);
         const posted = form.string('posted_at', 40);
         if (!url || !title || !company || Object.keys(form.errors).length) return res.status(422).json({ message: Object.values(form.errors)[0], errors: form.errors });
-        const job = await captureJob(this.prisma, { url, title, company, description, location, posted });
+        const job = await captureJob(this.prisma, userId, { url, title, company, description, location, posted });
         // Flagged postings are held for moderation and do not exist for users.
         if (!job || job.status === 'flagged') return res.status(422).json({ message: job ? 'This posting was held for review.' : 'The address is not a public web page.' });
         await this.prisma.application.upsert({

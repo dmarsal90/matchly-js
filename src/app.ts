@@ -18,8 +18,8 @@ import { PrismaService } from './shared/prisma.service.js';
 export async function createApp(env: Env): Promise<NestExpressApplication> {
     const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] });
     app.enableShutdownHooks();
-    // One proxy in front (the hosting's), needed for secure cookies and the client address.
-    if (env.production) app.set('trust proxy', 1);
+    // The hosting's proxies, needed for secure cookies and the client address that rate limits use.
+    if (env.production) app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 1);
 
     app.use((_req: Request, res: Response, next: NextFunction) => {
         res.locals.nonce = randomBytes(16).toString('base64');
