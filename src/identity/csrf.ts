@@ -30,7 +30,7 @@ export function csrf(key: string, secure: boolean, inertia: InertiaService) {
 
     const middleware = (req: Request, res: Response, next: NextFunction) => {
         // Mail programs and the scheduler post without a session: a signed link and a secret stand for it.
-        if (/^\/(tasks\/[a-z]+|alerts\/\d+\/unsubscribe)$/.test(req.path) && req.method === 'POST') return next();
+        if ((req.path.startsWith('/api/extension/') || (/^\/(tasks\/[a-z]+|alerts\/\d+\/unsubscribe)$/.test(req.path) && req.method === 'POST'))) return next();
 
         const writes = !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.path !== '/vitals';
         // Another site's form arrives without our cookies; answering with new ones would sign the person out.

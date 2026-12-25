@@ -80,6 +80,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "eslint": "^10.17.0",
+    "jsdom": "^31.3.0",
     "laravel-vue-i18n": "^2.9.0",
     "pinia": "^4.1.1",
     "prisma": "^7.10.1",
@@ -108,6 +109,7 @@
     "start": "node dist/main.js",
     "postinstall": "prisma generate",
     "prune": "tsx prisma/prune.ts",
+    "users:admin": "tsx src/identity/admin-cli.ts",
     "ingest": "tsx src/ingest/cli.ts ingest",
     "jobs:close-expired": "tsx src/ingest/cli.ts close-expired",
     "jobs:check-links": "tsx src/ingest/cli.ts check-links"

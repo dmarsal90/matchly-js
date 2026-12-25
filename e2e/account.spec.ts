@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { expect, type Page, test } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { generate } from 'otplib';
 import { collectErrors } from './errors';
@@ -63,6 +64,24 @@ test('ajustes, doble factor y llave de acceso', async ({ page, context }) => {
     const socket = await opening;
     await page.waitForTimeout(500);
     expect(socket.isClosed()).toBe(false);
+
+    // The admin panel fits a desktop and a phone screen.
+    const size = page.viewportSize()!;
+    execFileSync('npm', ['run', 'users:admin', '--', 'demo@example.com']);
+    try {
+        for (const width of [1280, 390]) {
+            await page.setViewportSize({ width, height: 800 });
+            for (const section of ['', '/jobs', '/sources', '/companies', '/users', '/runs']) {
+                await page.goto(`/admin${section}`);
+                await expect(page.locator('h1')).toBeVisible();
+                expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+                if (section === '' || section === '/companies') await page.screenshot({ path: `test-results-shots/admin${section.replace('/', '-')}-${width}.png` });
+            }
+        }
+    } finally {
+        execFileSync('npm', ['run', 'users:admin', '--', 'demo@example.com', '--revoke']);
+    }
+    await page.setViewportSize(size);
 
     await page.goto('/market');
     await expect(page.locator('h1, h2').first()).toBeVisible();

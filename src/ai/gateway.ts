@@ -16,6 +16,7 @@ export const TASKS = {
     tailor_cv: { tier: 'quality', maxOutput: 3000, maxInput: 20_000, system: false },
     cover_letter: { tier: 'quality', maxOutput: 1500, maxInput: 20_000, system: false },
     interview_prep: { tier: 'quality', maxOutput: 3500, maxInput: 20_000, system: false },
+    form_answer: { tier: 'quality', maxOutput: 700, maxInput: 20_000, system: false },
     interview_feedback: { tier: 'fast', maxOutput: 6000, maxInput: 48_000, system: false },
 } satisfies Record<string, { tier: Tier; maxOutput: number; maxInput: number; system: boolean }>;
 export type Task = keyof typeof TASKS;

@@ -77,6 +77,7 @@ export async function exportData(prisma: PrismaService, userId: number): Promise
                     approved_at: p.approvedAt,
                 })),
                 ...(await interviewExport(prisma, userId)),
+                extension_tokens: (await prisma.extensionToken.findMany({ where: { userId }, orderBy: { id: 'asc' } })).map((t) => ({ name: t.name, created_at: t.createdAt, last_used_at: t.lastUsedAt })),
                 saved_searches: (await prisma.savedSearch.findMany({ where: { userId }, orderBy: { id: 'asc' }, include: { _count: { select: { deliveries: true } } } })).map((s) => ({ name: s.name, filters: s.filters, frequency: s.frequency, email: s.email, active: s.active, jobs_matched: s._count.deliveries, created_at: s.createdAt })),
                 followed_companies: (await prisma.followedCompany.findMany({ where: { userId }, orderBy: { id: 'asc' } })).map((f) => ({ company: f.company, followed_at: f.createdAt, last_notified_at: f.lastNotifiedAt })),
                 notifications: (await prisma.notification.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } })).map((n) => ({ data: n.data, read_at: n.readAt, created_at: n.createdAt })),
