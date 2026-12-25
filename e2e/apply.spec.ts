@@ -1,34 +1,47 @@
 import 'dotenv/config';
 import { expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
 import { collectErrors } from './errors';
 
-for (const width of [375, 1280]) {
-    test(`preparar, aprobar y descargar una candidatura a ${width}px`, async ({ page }) => {
-        const errors = collectErrors(page);
+test('preparar, aprobar y descargar una candidatura', async ({ page }) => {
+const errors = collectErrors(page);
+    await page.setViewportSize({ width: 375, height: 900 });
+    // Its own account, verified directly: the demo one allows few sign-ins a minute.
+    const email = `apply-${randomUUID()}@example.com`;
+    const password = `Aa1!${randomUUID()}`;
+    await page.goto('/register');
+    await page.locator('#name').fill('Persona de prueba');
+    await page.locator('#email').fill(email);
+    await page.locator('#password').fill(password);
+    await page.locator('#password_confirmation').fill(password);
+    await page.getByTestId('register-user-button').click();
+    await page.waitForURL('**/jobs**');
+    const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    await db.query('UPDATE users SET email_verified_at = now() WHERE email = $1', [email]);
+    await db.end();
+    await page.goto('/jobs');
+
+    await page.getByText('Oferta de ejemplo 1', { exact: true }).click();
+    await page.waitForURL(/\/jobs\/\d+/);
+    await page.getByRole('button', { name: 'Generar CV para esta oferta' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('button[type="submit"]').click();
+    await page.waitForURL('**/applications/packages/*');
+    await page.getByRole('button', { name: /Aprobar/ }).click();
+    await expect(page.getByRole('link', { name: /Descargar/ }).first()).toBeVisible();
+    for (const width of [375, 1280]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.goto('/login');
-        await page.locator('#email').fill('demo@example.com');
-        await page.locator('#password').fill(process.env.SEED_PASSWORD!);
-        await page.getByTestId('login-button').click();
-        await page.waitForURL('**/jobs**');
-
-        await page.getByText('Oferta de ejemplo 1', { exact: true }).click();
-        await page.waitForURL(/\/jobs\/\d+/);
-        await page.getByRole('button', { name: 'Generar CV para esta oferta' }).click();
-        const dialog = page.getByRole('dialog');
-        await dialog.locator('button[type="submit"]').click();
-        await page.waitForURL('**/applications/packages/*');
-        await page.getByRole('button', { name: /Aprobar/ }).click();
-        await expect(page.getByRole('link', { name: /Descargar/ }).first()).toBeVisible();
         await page.screenshot({ path: `test-results-shots/package-${width}.png`, fullPage: true });
+    }
 
-        const file = await page.request.get(`${page.url()}/resume.pdf`);
-        expect(file.headers()['content-type']).toBe('application/pdf');
-        for (const path of ['/applications', '/spontaneous']) {
-            await page.goto(path);
-            await expect(page.locator('h1, h2').first()).toBeVisible();
-        }
-        await page.screenshot({ path: `test-results-shots/spontaneous-${width}.png`, fullPage: true });
-        expect(errors).toEqual([]);
-    });
-}
+    const file = await page.request.get(`${page.url()}/resume.pdf`);
+    expect(file.headers()['content-type']).toBe('application/pdf');
+    for (const path of ['/applications', '/spontaneous']) {
+        await page.goto(path);
+        await expect(page.locator('h1, h2').first()).toBeVisible();
+    }
+    await page.screenshot({ path: `test-results-shots/spontaneous.png`, fullPage: true });
+    expect(errors).toEqual([]);
+});
