@@ -8,7 +8,6 @@ import { SignedIn, Verified } from '../identity/guards.js';
 import { InertiaService } from '../inertia/inertia.service.js';
 import { requirementsOf } from '../matching/matches.js';
 import type { MatchResult } from '../matching/scorer.js';
-import { grantConsent } from '../identity/privacy.js';
 import { reader } from '../profile/validate.js';
 import { resolveLocale, trans } from '../shared/i18n.js';
 import { PrismaService } from '../shared/prisma.service.js';
@@ -17,13 +16,10 @@ import { withUserLock } from '../shared/user-lock.js';
 import { suggestedCompanies } from './companies.js';
 import { renderResume, TEMPLATES, type Template } from './pdf.js';
 import { editPackage, failStale, generateLater, resumeOf, warningsOf } from './packages.js';
+import { aiConsented, busy, idOf, limited, wantsAi } from './request.js';
 import { buildResume } from './resume.js';
 import { pastApplying } from './status.js';
 import { LENGTHS, scoreResume, spontaneousLetter, TONES } from './writer.js';
-
-const idOf = (raw: string) => (/^\d{1,9}$/.test(raw) ? Number(raw) : 0);
-const ticked = (value: unknown) => [true, 1, '1', 'on'].includes(value as boolean);
-const HOUR = 3_600_000;
 
 @Controller()
 @UseGuards(SignedIn, Verified)
@@ -39,46 +35,19 @@ export class PackagesController {
         return row;
     }
 
-    private consented = async (userId: number) => (await this.prisma.consent.count({ where: { userId, purpose: 'ai_processing', revokedAt: null } })) > 0;
-
-    private async limited(req: Request, res: Response, key: string, max: number, windowMs: number): Promise<boolean> {
-        const seconds = hit(key, max, windowMs);
-        if (!seconds) return false;
-        await this.inertia.redirectBack(req, res, { flash: { toast: { type: 'error', message: trans(resolveLocale(req), 'auth.throttle', { seconds }) } } });
-        return true;
-    }
-
-    /** One shared allowance for everything that writes documents. */
-    private busy = (req: Request, res: Response) => this.limited(req, res, `quick-apply|${req.user!.id}`, 20, HOUR);
-
-    /** Whether the model was asked for, with the consent the box gives; null when the answer was already sent. */
-    private async wantsAi(body: unknown, req: Request, res: Response): Promise<boolean | null> {
-        const asked = (body ?? {}) as { use_ai?: unknown; ai_consent?: unknown };
-        if (!ticked(asked.use_ai)) return false;
-        const userId = req.user!.id;
-        if (!(await this.consented(userId))) {
-            if (!ticked(asked.ai_consent)) {
-                await invalid(this.inertia, req, res, { ai_consent: trans(resolveLocale(req), 'validation.accepted', { attribute: 'ai_consent' }) });
-                return null;
-            }
-            await grantConsent(this.prisma, userId, 'ai_processing');
-        }
-        return true;
-    }
-
     @Post('jobs/:job/quick-apply')
     async start(@Param('job') raw: string, @Body() body: unknown, @Req() req: Request, @Res() res: Response) {
         const userId = req.user!.id;
         const job = await this.prisma.jobListing.findUnique({ where: { id: idOf(raw) }, select: { id: true, status: true } });
         if (!job || (job.status === 'flagged' && !req.user!.isAdmin)) throw new NotFoundException();
         if (job.status !== 'open' && job.status !== 'flagged') throw new HttpException('Gone', 410);
-        if (await this.busy(req, res)) return;
+        if (await busy(this.inertia, req, res)) return;
         const locale = resolveLocale(req);
         const form = reader(body, locale);
         const tone = form.choice('tone', TONES, true);
         const length = form.choice('length', Object.keys(LENGTHS), true);
         if (Object.keys(form.errors).length || !tone || !length) return invalid(this.inertia, req, res, form.errors);
-        const useAi = await this.wantsAi(body, req, res);
+        const useAi = await wantsAi(this.prisma, this.inertia, body, req, res);
         if (useAi === null) return;
 
         const row = await withUserLock(this.prisma, userId, async (tx) => {
@@ -142,7 +111,7 @@ export class PackagesController {
     @Put('applications/packages/:package')
     async update(@Param('package') raw: string, @Body() body: unknown, @Req() req: Request, @Res() res: Response) {
         const row = await this.own(raw, req.user!.id);
-        if (await this.limited(req, res, `edit|${req.user!.id}`, 30, 60_000)) return;
+        if (await limited(this.inertia, req, res, `edit|${req.user!.id}`, 30, 60_000)) return;
         const locale = resolveLocale(req);
         if (!['draft', 'approved'].includes(row.status)) return invalid(this.inertia, req, res, { package: trans(locale, 'quick_apply.not_editable') });
         const given = (body ?? {}) as { resume?: unknown };
@@ -189,7 +158,7 @@ export class PackagesController {
     async retry(@Param('package') raw: string, @Req() req: Request, @Res() res: Response) {
         const userId = req.user!.id;
         const row = await this.own(raw, userId);
-        if (await this.busy(req, res)) return;
+        if (await busy(this.inertia, req, res)) return;
         const { count } = await this.prisma.applicationPackage.updateMany({ where: { id: row.id, status: 'failed' }, data: { status: 'generating', error: null } });
         if (!count) throw new HttpException('Conflict', 409);
         generateLater(this.prisma, row.id, row.useAi);
@@ -251,21 +220,21 @@ export class PackagesController {
         const userId = req.user!.id;
         await this.inertia.render(req, res, 'applications/Spontaneous', {
             companies: await suggestedCompanies(this.prisma, userId),
-            ai: { ai_available: await aiAvailable(this.prisma, userId), ai_consented: await this.consented(userId) },
+            ai: { ai_available: await aiAvailable(this.prisma, userId), ai_consented: await aiConsented(this.prisma, userId) },
         });
     }
 
     @Post('spontaneous/letter')
     async write(@Body() body: unknown, @Req() req: Request, @Res() res: Response) {
         const userId = req.user!.id;
-        if (await this.busy(req, res)) return;
+        if (await busy(this.inertia, req, res)) return;
         const locale = resolveLocale(req);
         const form = reader(body, locale);
         const name = form.string('company', 255, { required: true });
         if (Object.keys(form.errors).length || !name) return invalid(this.inertia, req, res, form.errors);
         const company = (await suggestedCompanies(this.prisma, userId)).find((item) => item.company === name);
         if (!company) throw new NotFoundException();
-        const useAi = await this.wantsAi(body, req, res);
+        const useAi = await wantsAi(this.prisma, this.inertia, body, req, res);
         if (useAi === null) return;
         const language = req.user!.locale ?? locale;
         const profile = await this.prisma.profile.findUnique({ where: { userId } });

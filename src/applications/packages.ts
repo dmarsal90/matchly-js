@@ -2,8 +2,10 @@
 import { Logger } from '@nestjs/common';
 import { decrypt, encrypt } from '../identity/crypto.js';
 import type { ApplicationPackage, Prisma } from '../generated/prisma/client.js';
+import { later } from './background.js';
 import { requirementsOf } from '../matching/matches.js';
 import type { PrismaService } from '../shared/prisma.service.js';
+import { aiConsented } from './request.js';
 import { buildResume, cleanResume, isEmptyResume, type Resume } from './resume.js';
 import { approvedFacts, type Length, letterWarnings, REVIEW_KEYS, reviewDraft, tailorResume, type Tone, type Warning, writeLetter } from './writer.js';
 
@@ -13,7 +15,6 @@ export const resumeOf = (stored: string | null): Resume | null => (stored ? clea
 const sealed = (resume: Resume) => encrypt(JSON.stringify(resume));
 export const warningsOf = (row: ApplicationPackage) => row.warnings as unknown as Warning[];
 const yearsOf = async (prisma: PrismaService, userId: number) => (await prisma.profile.findUnique({ where: { userId } }))?.yearsExperience ?? null;
-const aiConsented = async (prisma: PrismaService, userId: number) => (await prisma.consent.count({ where: { userId, purpose: 'ai_processing', revokedAt: null } })) > 0;
 
 export async function generatePackage(prisma: PrismaService, packageId: number, useAi: boolean): Promise<void> {
     const row = await prisma.applicationPackage.findUnique({ where: { id: packageId }, include: { job: true, user: true } });
@@ -56,19 +57,7 @@ export async function generatePackage(prisma: PrismaService, packageId: number, 
     await prisma.applicationPackage.updateMany({ where: { id: packageId, status: 'generating' }, data });
 }
 
-const running = new Set<Promise<void>>();
-/** For tests: waits for every package being written. */
-export const packagesIdle = () => Promise.all(running);
-
-/** shortcut: in this process, as free hosts have no workers; one cut off by a restart shows as failed and can be retried. */
-export function generateLater(prisma: PrismaService, packageId: number, useAi: boolean): void {
-    const task = generatePackage(prisma, packageId, useAi)
-        .catch((error: unknown) => new Logger('QuickApply').error(`package ${packageId} not saved: ${(error as Error).name}`))
-        .then(() => {
-            running.delete(task);
-        });
-    running.add(task);
-}
+export const generateLater = (prisma: PrismaService, packageId: number, useAi: boolean) => later(`package ${packageId}`, generatePackage(prisma, packageId, useAi));
 
 export async function failStale(prisma: PrismaService, packageId: number, userId: number): Promise<void> {
     await prisma.applicationPackage.updateMany({ where: { id: packageId, userId, status: 'generating', updatedAt: { lt: new Date(Date.now() - STALE_MS) } }, data: { status: 'failed', error: 'unexpected' } });

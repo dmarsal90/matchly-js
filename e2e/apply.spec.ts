@@ -41,6 +41,17 @@ const errors = collectErrors(page);
 
     const file = await page.request.get(`${page.url()}/resume.pdf`);
     expect(file.headers()['content-type']).toBe('application/pdf');
+    // The board offers the interview page once the application was sent.
+    await page.getByRole('button', { name: 'Ya la he enviado' }).click();
+    await expect(page.getByText('Marcada como enviada').first()).toBeVisible();
+    await page.goto('/applications');
+    await page.locator('a[href*="/interview-prep"]').first().click();
+    await page.getByRole('button', { name: 'Generar el pack' }).click();
+    await page.getByRole('link', { name: 'Hacer un simulacro' }).click({ timeout: 15_000 });
+    await page.waitForURL('**/interview-prep/mock');
+    await expect(page.getByRole('heading').first()).toBeVisible();
+    await page.screenshot({ path: 'test-results-shots/mock.png', fullPage: true });
+
     for (const path of ['/applications', '/spontaneous']) {
         await page.goto(path);
         await expect(page.locator('h1, h2').first()).toBeVisible();
