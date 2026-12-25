@@ -78,6 +78,16 @@ test('ajustes, doble factor y llave de acceso', async ({ page, context }) => {
                 if (section === '' || section === '/companies') await page.screenshot({ path: `test-results-shots/admin${section.replace('/', '-')}-${width}.png` });
             }
         }
+        // Sorting by a header and loading a row into the form.
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/admin/companies');
+        await page.getByRole('button', { name: /^Name/ }).click();
+        await expect(page).toHaveURL(/sort=-name/);
+        await page.getByRole('button', { name: 'Edit' }).first().click();
+        await expect(page.getByLabel('Identifier', { exact: true })).not.toHaveValue('');
+        await page.getByRole('button', { name: 'Save changes' }).click();
+        await expect(page.getByRole('button', { name: 'Add company' })).toBeVisible();
+        await page.screenshot({ path: 'test-results-shots/admin-companies-sorted.png' });
     } finally {
         execFileSync('npm', ['run', 'users:admin', 'revoke', 'demo@example.com']);
     }

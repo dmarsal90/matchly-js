@@ -114,4 +114,32 @@ describe('extensión y administración', () => {
         await admin.web.send('post', '/admin/companies', { platform: 'lever', identifier: '..', name: 'x' }, '/admin/companies');
         expect(await prisma.atsCompany.count({ where: { identifier: '..' } })).toBe(0);
     });
+
+    it('el panel filtra y ordena, y edita y borra empresas', async () => {
+        const { web } = await signedIn(true);
+        const tag = `p${randomUUID().slice(0, 8)}`;
+        const add = (name: string) => web.send('post', '/admin/companies', { platform: 'lever', identifier: `${tag}-${name}`, name: `${tag} ${name}` }, '/admin/companies');
+        await add('b');
+        await add('a');
+        const names = async (query: string) => (await web.get(`/admin/companies?q=${tag}&${query}`)).body.props.rows.data.map((r: { cells: string[] }) => r.cells[0]);
+        expect(await names('sort=name')).toEqual([`${tag} a`, `${tag} b`]);
+        expect(await names('sort=-name')).toEqual([`${tag} b`, `${tag} a`]);
+        expect(await names('platform=ashby')).toEqual([]);
+        // Unknown values are ignored, not passed to the database.
+        expect(await names('platform=nope&sort=websiteUrl')).toEqual([`${tag} a`, `${tag} b`]);
+        for (const section of ['jobs?source=1&work_mode=remote&duplicate=no&sort=source', 'sources?sort=-jobs', 'runs?status=failed&sort=started', 'users?admin=yes&verified=no&sort=active']) expect((await web.get(`/admin/${section}`)).status).toBe(200);
+
+        const [a, b] = await prisma.atsCompany.findMany({ where: { identifier: { startsWith: tag } }, orderBy: { identifier: 'asc' } });
+        const update = (identifier: string) => web.send('post', `/admin/companies/${a!.id}`, { platform: 'lever', identifier, name: 'Nuevo' }, '/admin/companies');
+        await update(b!.identifier);
+        expect((await prisma.atsCompany.findUnique({ where: { id: a!.id } }))!.identifier).toBe(a!.identifier);
+        await update(`${tag}-c`);
+        expect(await prisma.atsCompany.findUnique({ where: { id: a!.id } })).toMatchObject({ identifier: `${tag}-c`, name: 'Nuevo' });
+
+        const plain = await signedIn();
+        expect((await plain.web.send('delete', `/admin/companies/${a!.id}`, {}, '/jobs')).status).toBe(403);
+        await web.send('delete', `/admin/companies/${a!.id}`, {}, '/admin/companies');
+        expect(await prisma.atsCompany.count({ where: { id: a!.id } })).toBe(0);
+        await prisma.atsCompany.delete({ where: { id: b!.id } });
+    });
 });
