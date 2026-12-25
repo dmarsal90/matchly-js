@@ -1,3 +1,4 @@
+import { decrypt } from './crypto.js';
 import { strToU8, zipSync } from 'fflate';
 import { withUserLock } from '../shared/user-lock.js';
 import type { PrismaService } from '../shared/prisma.service.js';
@@ -58,13 +59,13 @@ export async function exportData(prisma: PrismaService, userId: number): Promise
                 applications: (await prisma.application.findMany({ where: { userId }, include: { job: true, events: { orderBy: { id: 'asc' } } }, orderBy: { id: 'asc' } })).map((a) => ({
                     job: { title: a.job.title, company: a.job.company, url: a.job.applyUrl },
                     status: a.status,
-                    notes: a.notes,
+                    notes: a.notes && decrypt(a.notes),
                     applied_at: a.appliedAt,
                     deadline_on: a.deadlineOn?.toISOString().slice(0, 10) ?? null,
-                    history: a.events.map((e) => ({ type: e.type, status: e.status, round: e.round, note: e.note, occurred_at: e.occurredAt })),
+                    history: a.events.map((e) => ({ type: e.type, status: e.status, round: e.round, note: e.note && decrypt(e.note), occurred_at: e.occurredAt })),
                     created_at: a.createdAt,
                 })),
-                company_notes: (await prisma.companyNote.findMany({ where: { userId }, orderBy: { id: 'asc' } })).map((n) => ({ company: n.company, fact: n.fact, source_url: n.sourceUrl, origin: n.origin, approved: n.approved })),
+                company_notes: (await prisma.companyNote.findMany({ where: { userId }, orderBy: { id: 'asc' } })).map((n) => ({ company: n.company, fact: decrypt(n.fact), source_url: n.sourceUrl, origin: n.origin, approved: n.approved })),
                 viewed_jobs: await prisma.jobView.count({ where: { userId } }),
             },
             matches: {

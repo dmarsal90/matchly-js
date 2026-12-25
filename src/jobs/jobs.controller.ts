@@ -1,3 +1,4 @@
+import { decrypt } from '../identity/crypto.js';
 import { companyKey } from '../applications/company.js';
 import { aiConfig } from '../ai/config.js';
 import { refineLater } from '../ai/features.js';
@@ -124,7 +125,7 @@ export class JobsController {
             requirements,
             match,
             ghost,
-            companyNotes: notes.map((note) => ({ id: note.id, fact: note.fact, source_url: note.sourceUrl, origin: note.origin, approved: note.approved })),
+            companyNotes: notes.map((note) => ({ id: note.id, fact: decrypt(note.fact), source_url: note.sourceUrl, origin: note.origin, approved: note.approved })),
             quickApply: req.user ? { ...(await quickApply(this.prisma, req.user.id)), packages: 0, latest_package_id: null } : null,
         });
     }

@@ -15,7 +15,7 @@ const messages = Object.fromEntries(
 
 export function trans(locale: Locale, key: string, params: Record<string, string | number> = {}): string {
     let text = messages[locale][key] ?? messages.en[key] ?? key;
-    for (const [name, value] of Object.entries(params)) text = text.replaceAll(`:${name}`, String(value));
+    for (const [name, value] of Object.entries(params)) text = text.replaceAll(`:${name}`, () => String(value));
     return text;
 }
 

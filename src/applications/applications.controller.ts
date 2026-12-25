@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { decrypt, encrypt } from '../identity/crypto.js';
 import { invalid, throttled } from '../identity/forms.js';
 import { SignedIn, Verified } from '../identity/guards.js';
 import { InertiaService } from '../inertia/inertia.service.js';
@@ -74,13 +75,13 @@ export class ApplicationsController {
                 return {
                     id: application.id,
                     status: application.status,
-                    notes: application.notes,
+                    notes: application.notes && decrypt(application.notes),
                     status_changed_at: application.statusChangedAt.toISOString(),
                     applied_at: application.appliedAt?.toISOString() ?? null,
                     deadline_on: application.deadlineOn?.toISOString().slice(0, 10) ?? null,
                     job_open: application.job.status === 'open',
                     job: jobResource(application.job, true, false, null, application.status),
-                    events: application.events.map((event) => ({ id: event.id, type: event.type, status: event.status, round: event.round, note: event.note, occurred_at: event.occurredAt.toISOString() })),
+                    events: application.events.map((event) => ({ id: event.id, type: event.type, status: event.status, round: event.round, note: event.note && decrypt(event.note), occurred_at: event.occurredAt.toISOString() })),
                     follow_up_draft: application.status === 'applied' ? draft.followUp() : null,
                     thank_you_draft: application.status === 'interview' && application.events.some((event) => event.type === 'interview') ? draft.thanks() : null,
                     package: null,
@@ -98,15 +99,20 @@ export class ApplicationsController {
         const status = form.choice('status', STATUSES, true);
         const notes = form.string('notes', 5000);
         if (Object.keys(form.errors).length || !status) return invalid(this.inertia, req, res, form.errors);
-        const changed = status !== application.status;
-        const now = new Date();
-        await this.prisma.application.update({
-            where: { id: application.id },
-            data: {
-                notes,
-                ...(changed && { status, statusChangedAt: now, events: { create: { type: 'status_changed', status, occurredAt: now } } }),
-                ...(changed && status === 'applied' && !application.appliedAt && { appliedAt: now }),
-            },
+        // Read again under the lock: another request may have moved the card, or removed it.
+        await withUserLock(this.prisma, application.userId, async (tx) => {
+            const current = await tx.application.findUnique({ where: { id: application.id } });
+            if (!current) return;
+            const changed = status !== current.status;
+            const now = new Date();
+            await tx.application.update({
+                where: { id: current.id },
+                data: {
+                    notes: notes && encrypt(notes),
+                    ...(changed && { status, statusChangedAt: now, events: { create: { type: 'status_changed', status, occurredAt: now } } }),
+                    ...(changed && status === 'applied' && !current.appliedAt && { appliedAt: now }),
+                },
+            });
         });
         return this.back(req, res);
     }
@@ -144,17 +150,22 @@ export class ApplicationsController {
         const at = occurredAt.getTime();
         if (Number.isNaN(at) || at > Date.now() + YEAR || at < Date.now() - 5 * YEAR) form.fail('occurred_at', 'date');
         if (Object.keys(form.errors).length || !type) return invalid(this.inertia, req, res, form.errors);
-        await withUserLock(this.prisma, userId, async (tx) => {
+        const stored = await withUserLock(this.prisma, userId, async (tx) => {
             const applicationId = application.id;
-            if ((await tx.applicationEvent.count({ where: { applicationId } })) >= MAX_EVENTS) return;
+            const current = await tx.application.findUnique({ where: { id: applicationId } });
+            if (!current) return true;
+            if ((await tx.applicationEvent.count({ where: { applicationId } })) >= MAX_EVENTS) return false;
             const last = type === 'interview' ? await tx.applicationEvent.aggregate({ where: { applicationId, type }, _max: { round: true } }) : null;
-            await tx.applicationEvent.create({ data: { applicationId, type, note, occurredAt, round: last ? (last._max.round ?? 0) + 1 : null } });
+            await tx.applicationEvent.create({ data: { applicationId, type, note: note && encrypt(note), occurredAt, round: last ? (last._max.round ?? 0) + 1 : null } });
             // An interview moves a card that had not got there yet.
-            if (type === 'interview' && !pastApplying(application.status)) {
+            if (type === 'interview' && !pastApplying(current.status)) {
                 const now = new Date();
                 await tx.application.update({ where: { id: applicationId }, data: { status: 'interview', statusChangedAt: now, events: { create: { type: 'status_changed', status: 'interview', occurredAt: now } } } });
             }
+            return true;
         });
+        // Said, or the form would clear what was typed.
+        if (!stored) return invalid(this.inertia, req, res, { note: trans(locale, 'validation.max.array', { attribute: 'note', max: MAX_EVENTS }) });
         return this.back(req, res);
     }
 
@@ -175,7 +186,7 @@ export class ApplicationsController {
         const full = await withUserLock(this.prisma, userId, async (tx) => {
             if ((await tx.companyNote.count({ where: { userId, companyKey: key } })) >= MAX_NOTES) return true;
             // The person wrote it, so it is approved from the start.
-            await tx.companyNote.create({ data: { userId, companyKey: key, company, fact, sourceUrl, origin: 'manual', approved: true } });
+            await tx.companyNote.create({ data: { userId, companyKey: key, company, fact: encrypt(fact), sourceUrl, origin: 'manual', approved: true } });
             return false;
         });
         if (full) return invalid(this.inertia, req, res, { fact: trans(resolveLocale(req), 'validation.max.array', { attribute: 'fact', max: MAX_NOTES }) });

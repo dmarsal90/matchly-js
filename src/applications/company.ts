@@ -1,9 +1,11 @@
 // Facts about a company: typed by the person, or suggested from the company's own public pages.
 import { decodeHTML } from 'entities';
 import sanitizeHtml from 'sanitize-html';
+import { decrypt, encrypt } from '../identity/crypto.js';
 import { robotsAllow } from '../profile/portfolio.js';
 import type { PrismaService } from '../shared/prisma.service.js';
 import { fetchPage, type Page } from '../shared/public-fetch.js';
+import { withUserLock } from '../shared/user-lock.js';
 
 const SUFFIXES = new Set(['inc', 'llc', 'ltd', 'gmbh', 'sl', 'slu', 'sa', 'srl', 'bv', 'ag', 'corp', 'co', 'limited', 'ltda', 'lda']);
 export const MAX_NOTES = 20;
@@ -12,7 +14,7 @@ const MAX_SUGGESTIONS = 6;
 /** "Acme, S.L." and "ACME" are the same company. */
 export function companyKey(company: string): string {
     // Dots go first, so "S.L." is the suffix "sl".
-    const words = company.normalize('NFKD').replace(/[\p{M}.]/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const words = company.normalize('NFKD').replace(/[\u0300-\u036f.]/g, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     const kept = words.filter((word) => !SUFFIXES.has(word));
     return (kept.length ? kept : words).join('-').slice(0, 120);
 }
@@ -54,10 +56,13 @@ export function extractFacts(html: string): string[] {
 }
 
 /** Suggestions wait for the person's approval before anything uses them. */
+const knownFacts = async (prisma: Pick<PrismaService, 'companyNote'>, userId: number, key: string) =>
+    new Set((await prisma.companyNote.findMany({ where: { userId, companyKey: key } })).map((note) => decrypt(note.fact).toLowerCase()));
+
 export async function discoverFacts(prisma: PrismaService, userId: number, company: string, site: string, fetch: (url: string) => Promise<Page | null> = fetchPage) {
     const key = companyKey(company);
     const { origin, host } = new URL(site);
-    const known = new Set((await prisma.companyNote.findMany({ where: { userId, companyKey: key } })).map((note) => note.fact.toLowerCase()));
+    const known = await knownFacts(prisma, userId, key);
     const room = Math.min(MAX_SUGGESTIONS, MAX_NOTES - known.size);
     if (!key || room <= 0) return { added: 0, pages: 0 };
     const allows = robotsAllow((await fetch(`${origin}/robots.txt`))?.body ?? '');
@@ -77,6 +82,12 @@ export async function discoverFacts(prisma: PrismaService, userId: number, compa
             found.push({ fact, sourceUrl: page.url.slice(0, 2048) });
         }
     }
-    if (found.length) await prisma.companyNote.createMany({ data: found.map((note) => ({ ...note, userId, companyKey: key, company, origin: 'web', approved: false })) });
-    return { added: found.length, pages: seen.size };
+    // The pages took a while: what is known and how much fits are asked again.
+    const added = await withUserLock(prisma, userId, async (tx) => {
+        const now = await knownFacts(tx, userId, key);
+        const fresh = found.filter((note) => !now.has(note.fact.toLowerCase())).slice(0, Math.max(0, MAX_NOTES - now.size));
+        await tx.companyNote.createMany({ data: fresh.map((note) => ({ ...note, fact: encrypt(note.fact), userId, companyKey: key, company, origin: 'web', approved: false })) });
+        return fresh.length;
+    });
+    return { added, pages: seen.size };
 }

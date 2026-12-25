@@ -57,6 +57,9 @@ describe('candidaturas', () => {
         expect(card.thank_you_draft).toContain('Ana');
         expect(card.events.filter((e: { type: string }) => e.type === 'interview').map((e: { round: number }) => e.round)).toEqual([1, 2]);
 
+        const raw = await prisma.application.findUniqueOrThrow({ where: { id }, include: { events: true } });
+        expect(JSON.stringify(raw)).not.toMatch(/Enviada|Primera/);
+
         const other = await signedIn();
         for (const [method, path] of [['patch', `/applications/${id}`], ['delete', `/applications/${id}`], ['post', `/applications/${id}/events`]] as const) {
             expect((await other.web.send(method, path, { status: 'saved', type: 'note' }, '/applications')).status).toBe(404);
@@ -101,6 +104,8 @@ describe('candidaturas', () => {
         });
         expect(asked).toEqual(['/robots.txt', '/', '/company', '/careers']);
         expect(result).toEqual({ added: 2, pages: 2 });
-        expect(await prisma.companyNote.count({ where: { userId: user.id, approved: false, origin: 'web' } })).toBe(2);
+        const stored = await prisma.companyNote.findMany({ where: { userId: user.id, approved: false, origin: 'web' } });
+        expect(stored).toHaveLength(2);
+        expect(JSON.stringify(stored)).not.toContain('warehouse');
     });
 });
