@@ -14,6 +14,8 @@ export interface Completion {
 }
 
 export interface Answer {
+    /** The model that answered, when it was not the one asked for. */
+    model?: string;
     data: Record<string, unknown> | null;
     input: number;
     output: number;
@@ -36,7 +38,8 @@ const retryable = (status: number | undefined) => status === undefined || status
 export function decode(text: string): Record<string, unknown> | null {
     const body = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
     try {
-        const value: unknown = JSON.parse(body);
+        // The database refuses a null character anywhere in the text.
+        const value: unknown = JSON.parse(body, (_key, item: unknown) => (typeof item === 'string' ? item.replaceAll('\0', '') : item));
         return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
     } catch {
         return null;
@@ -80,11 +83,9 @@ async function post(name: string, url: string, headers: Record<string, string>, 
         throw new ProviderFailed(`${name} is unreachable.`, true);
     }
     if (!response.ok) throw new ProviderFailed(`${name} answered ${response.status}.`, retryable(response.status));
-    try {
-        return await response.json();
-    } catch {
-        throw new ProviderFailed(`${name} returned a non-JSON response.`, false);
-    }
+    const json: unknown = await response.json().catch(() => null);
+    if (!json || typeof json !== 'object') throw new ProviderFailed(`${name} returned a non-JSON response.`, false);
+    return json;
 }
 
 const withSchema = (c: Completion) => `${c.system}\n\nAnswer with a single JSON object, no prose, that validates against this JSON Schema:\n${JSON.stringify(c.schema)}`;
@@ -130,11 +131,13 @@ async function gemini(config: ProviderConfig, c: Completion): Promise<Answer> {
                     generationConfig: { responseMimeType: 'application/json', maxOutputTokens: c.maxTokens, temperature: 0.2, ...(!model.startsWith('gemini-2') && { thinkingConfig: { thinkingLevel: 'low' } }) },
                 },
                 c.timeoutMs,
-            )) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number } };
+            )) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number } };
             return {
+                model,
                 data: decode((json.candidates?.[0]?.content?.parts ?? []).map((part) => (part.thought ? '' : (part.text ?? ''))).join('')),
                 input: json.usageMetadata?.promptTokenCount ?? 0,
-                output: json.usageMetadata?.candidatesTokenCount ?? 0,
+                // Thinking is billed as output and reported apart.
+                output: (json.usageMetadata?.candidatesTokenCount ?? 0) + (json.usageMetadata?.thoughtsTokenCount ?? 0),
                 cacheRead: json.usageMetadata?.cachedContentTokenCount ?? 0,
                 cacheWrite: 0,
             };

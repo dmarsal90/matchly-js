@@ -31,7 +31,7 @@ const PROVIDERS: Record<string, [ProviderConfig['driver'], string, string, strin
     ollama: ['openai', '', 'llama3.1:8b', 'llama3.1:8b'],
 };
 
-/** Dollars per million tokens. A model that is not here counts as free. */
+/** Dollars per million tokens. */
 export const PRICING: Record<string, { input: number; output: number; cache_read?: number; cache_write?: number }> = {
     'claude-haiku-5-5': { input: 0.1, output: 0.5, cache_read: 0.01, cache_write: 0.125 },
     'claude-sonnet-5-6': { input: 2, output: 10, cache_read: 0.1, cache_write: 2.5 },
@@ -46,6 +46,15 @@ export const PRICING: Record<string, { input: number; output: number; cache_read
     'mistral-small-latest': { input: 0.1, output: 0.3 },
     'mistral-large-latest': { input: 2, output: 6 },
 };
+
+/**
+ * What a call is priced at, or null when it costs nothing (a local model or a ":free" one).
+ * A model missing above is priced high, so changing it never switches the budget off.
+ */
+export function priceOf(provider: string, model: string) {
+    if (provider === 'ollama' || model.endsWith(':free')) return null;
+    return Object.hasOwn(PRICING, model) ? PRICING[model] : { input: 3, output: 15 };
+}
 
 /** Read on each use, so tests and restarts see the environment as it is. */
 export function aiConfig() {

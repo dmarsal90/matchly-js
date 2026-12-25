@@ -115,10 +115,10 @@ export class SkillsController {
         const ticked = (value: unknown) => [true, 1, '1', 'on'].includes(value as boolean);
         if (ticked(asked.use_ai)) {
             if (!ticked(asked.ai_consent)) return invalid(this.inertia, req, res, { ai_consent: trans(resolveLocale(req), 'validation.accepted', { attribute: 'ai_consent' }) });
-            await grantConsent(this.prisma, userId, 'ai_processing');
             const cv = await this.prisma.cvDocument.findFirst({ where: { userId, isPrimary: true, status: 'extracted' } });
             const consented = await this.prisma.consent.count({ where: { userId, purpose: 'cv_processing', revokedAt: null } });
             if (!cv?.extractedText || !consented) return fail('no_cv_text');
+            await grantConsent(this.prisma, userId, 'ai_processing');
             if (await aiAvailable(this.prisma, userId)) {
                 if (!(await startImport(this.prisma, userId, 'cv', String(cv.id)))) return invalid(this.inertia, req, res, { cv: trans(resolveLocale(req), 'skills.import.in_progress') });
                 return this.inertia.redirectBack(req, res, { flash: toast(req, 'skills.sources.cv.started', 'info') });
@@ -207,6 +207,9 @@ export class SkillsController {
         if (source === 'github' && (await throttled(this.inertia, req, res, 'github-all', 15, 'import', 3_600_000))) return;
 
         await grantConsent(this.prisma, userId, `${source}_import`);
+        // The "summarise with AI" box is its own consent.
+        const summarize = (body as { ai_summary?: unknown } | undefined)?.ai_summary;
+        if (source === 'github' && [true, 1, '1', 'on'].includes(summarize as boolean)) await grantConsent(this.prisma, userId, 'ai_processing');
         if (!(await startImport(this.prisma, userId, source, reference))) return invalid(this.inertia, req, res, { import: trans(resolveLocale(req), 'skills.import.in_progress') });
         return this.inertia.redirectBack(req, res, { flash: toast(req, message, 'info') });
     }

@@ -132,6 +132,28 @@ describe('IA', () => {
         expect(asked).toHaveLength(3);
     });
 
+    it('cobra el modelo que de verdad contesta, y el visitante no gasta el presupuesto entero', async () => {
+        vi.stubEnv('GEMINI_API_KEY', 'test-only');
+        vi.stubEnv('AI_RETRIES', '0');
+        const answer = JSON.stringify({ summary: 'PHP', technologies: [], project_types: [], highlights: [] });
+        vi.stubGlobal('fetch', async (url: string) =>
+            url.includes('flash-lite')
+                ? new Response('{}', { status: 429 })
+                : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: answer }] } }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 100, thoughtsTokenCount: 100 } })),
+        );
+        const done = await runAi(prisma, 'summarize_github', 'PHP');
+        expect([done.model, done.cost]).toEqual(['gemini-3.5-flash', 0.0008]);
+
+        // More than half of the total is spent: visitors' tasks stop, a person's still run.
+        vi.stubEnv('AI_SYSTEM_MONTHLY_BUDGET_USD', '0.0015');
+        await expect(runAi(prisma, 'extract_job_requirements', 'PHP')).rejects.toEqual(new AiUnavailable('budget_exceeded'));
+        await expect(runAi(prisma, 'summarize_github', 'PHP')).resolves.toMatchObject({ provider: 'gemini' });
+        // A model without a price still counts against the budget.
+        vi.stubEnv('AI_SYSTEM_MONTHLY_BUDGET_USD', '0.0000001');
+        vi.stubEnv('GEMINI_MODEL_FAST', 'modelo-sin-precio');
+        await expect(runAi(prisma, 'summarize_github', 'PHP')).rejects.toEqual(new AiUnavailable('budget_exceeded'));
+    });
+
     it('sin claves no hay IA', async () => {
         await expect(runAi(prisma, 'summarize_github', 'PHP')).rejects.toEqual(new AiUnavailable('no_provider'));
     });

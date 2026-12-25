@@ -5,7 +5,7 @@ import { Logger } from '@nestjs/common';
 import { decrypt } from '../identity/crypto.js';
 import { hit } from '../identity/login-throttle.js';
 import type { PrismaService } from '../shared/prisma.service.js';
-import { aiConfig, PRICING, type ProviderConfig, type Tier } from './config.js';
+import { aiConfig, priceOf, type ProviderConfig, type Tier } from './config.js';
 import { type Answer, complete, ProviderFailed } from './providers.js';
 import { invalidAt, type Schema } from './schema.js';
 
@@ -62,8 +62,8 @@ const serverKey = (keys: string | undefined) => {
     return list.length ? list[turn++ % list.length] : '';
 };
 
-const costOf = (model: string, answer: Answer) => {
-    const price = PRICING[model];
+const costOf = (provider: string, model: string, answer: Answer) => {
+    const price = priceOf(provider, model);
     if (!price) return 0;
     const cost = answer.input * price.input + answer.output * price.output + answer.cacheRead * (price.cache_read ?? price.input) + answer.cacheWrite * (price.cache_write ?? price.input);
     return Math.round(cost) / 1_000_000;
@@ -85,12 +85,14 @@ export async function runAi(prisma: PrismaService, task: Task, input: string, us
     const { system, schema } = prompt(task);
     const text = input.length > rules.maxInput ? `${input.slice(0, rules.maxInput)}…` : input;
     // shortcut: checked before the call, so calls running side by side can pass the limit together.
-    const overBudget = (await spent(prisma)) >= config.totalMonthlyUsd || (payer !== null && (await spent(prisma, payer)) >= config.userMonthlyUsd);
+    // Visitors can set off the system tasks, so those stop at half: people's own requests keep the rest.
+    const total = rules.system ? config.totalMonthlyUsd / 2 : config.totalMonthlyUsd;
+    const overBudget = (await spent(prisma)) >= total || (payer !== null && (await spent(prisma, payer)) >= config.userMonthlyUsd);
 
     let reason: 'budget_exceeded' | 'failed' | null = null;
     for (const { name, provider, userKey } of found) {
         const model = provider.models[rules.tier];
-        if (!userKey && overBudget && PRICING[model]) {
+        if (!userKey && overBudget && priceOf(name, model)) {
             reason ??= 'budget_exceeded';
             continue;
         }
@@ -99,8 +101,8 @@ export async function runAi(prisma: PrismaService, task: Task, input: string, us
             const started = Date.now();
             const log = async (answer: Answer, error: string | null) => {
                 const data = {
-                    task, provider: name, model, keyOwner: userKey ? 'user' : 'server', inputTokens: answer.input, outputTokens: answer.output,
-                    cacheReadTokens: answer.cacheRead, cacheWriteTokens: answer.cacheWrite, costUsd: costOf(model, answer), success: !error,
+                    task, provider: name, model: answer.model ?? model, keyOwner: userKey ? 'user' : 'server', inputTokens: answer.input, outputTokens: answer.output,
+                    cacheReadTokens: answer.cacheRead, cacheWriteTokens: answer.cacheWrite, costUsd: costOf(name, answer.model ?? model, answer), success: !error,
                     error: error?.slice(0, 250), durationMs: Date.now() - started,
                 };
                 // The account may be gone by now; what was spent is still recorded.
@@ -120,7 +122,7 @@ export async function runAi(prisma: PrismaService, task: Task, input: string, us
             }
             const bad = answer.data ? invalidAt(answer.data, schema) : '$';
             const cost = await log(answer, bad && `Answer does not fit the schema at ${bad}.`);
-            if (!bad) return { data: answer.data!, provider: name, model, cost };
+            if (!bad) return { data: answer.data!, provider: name, model: answer.model ?? model, cost };
             reason = 'failed';
             if (attempt >= 1) break;
         }

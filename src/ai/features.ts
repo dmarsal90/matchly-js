@@ -1,9 +1,8 @@
 // What the model is used for. Whatever it says is checked against what it was given.
 import { Logger } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
-import { rescoreJob } from '../matching/matches.js';
+import { openListings, rescoreJob } from '../matching/matches.js';
 import { plainText, type Requirements } from '../matching/requirements.js';
-import { openListings } from '../matching/matches.js';
 import { skillsFrom } from '../profile/linkedin.js';
 import { detectSkills, normalizeSkill, skillLabel } from '../profile/skill-catalog.js';
 import type { PrismaService } from '../shared/prisma.service.js';

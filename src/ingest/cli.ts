@@ -42,7 +42,7 @@ try {
         console.log(`scored for ${await scoreEveryone(prisma)} users`);
         // shortcut: at most 200 a run; the next run takes the rest.
         if (aiConfig().jobRequirements === 'all' && (await aiAvailable(prisma))) {
-            const pending = await prisma.jobListing.findMany({ where: { AND: [openListings(), { OR: [{ requirements: { equals: Prisma.DbNull } }, { requirements: { path: ['source'], equals: 'rules' } }] }] }, select: { id: true }, take: 200 });
+            const pending = await prisma.jobListing.findMany({ where: { AND: [openListings(), { OR: [{ requirements: { equals: Prisma.DbNull } }, { requirements: { path: ['source'], equals: 'rules' } }] }] }, select: { id: true }, orderBy: { id: 'desc' }, take: 200 });
             let refined = 0;
             for (const job of pending) {
                 try {

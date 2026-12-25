@@ -16,9 +16,9 @@ export const importsIdle = async () => void (await Promise.all(running));
 
 async function read(prisma: PrismaService, userId: number, source: keyof typeof PURPOSE, reference: string) {
     if (source === 'portfolio') return { payload: await readPortfolio(reference), reference };
-    const aiConsent = (await prisma.consent.count({ where: { userId, purpose: 'ai_processing', revokedAt: null } })) > 0;
+    const aiConsent = async () => (await prisma.consent.count({ where: { userId, purpose: 'ai_processing', revokedAt: null } })) > 0;
     if (source === 'cv') {
-        const cv = aiConsent ? await prisma.cvDocument.findFirst({ where: { id: Number(reference), userId } }) : null;
+        const cv = (await aiConsent()) ? await prisma.cvDocument.findFirst({ where: { id: Number(reference), userId } }) : null;
         if (!cv?.extractedText) throw new ImportFailed('no_cv_text');
         return { payload: await structureCv(prisma, userId, { id: cv.id, name: decrypt(cv.originalName), text: decrypt(cv.extractedText) }), reference };
     }
@@ -27,14 +27,17 @@ async function read(prisma: PrismaService, userId: number, source: keyof typeof 
     const token = account?.token && account.nickname?.toLowerCase() === reference.toLowerCase() ? decrypt(account.token) : null;
     const payload = await readGithub(reference, token);
     // The summary is opt-in and optional: the import never depends on it.
-    const summary = aiConsent ? await summarizeGithub(prisma, userId, payload.repositories) : null;
+    // Asked after the reading, which takes a while: the consent may be gone.
+    const summary = (await aiConsent()) ? await summarizeGithub(prisma, userId, payload.repositories) : null;
     return { payload: { ...payload, summary }, reference: payload.username };
 }
 
 async function run(prisma: PrismaService, id: number, userId: number, source: keyof typeof PURPOSE, reference: string) {
     let data: { status: string; payload?: string; error?: string; reference?: string };
+    let withoutSummary = '';
     try {
         const result = await read(prisma, userId, source, reference);
+        withoutSummary = encrypt(JSON.stringify({ ...result.payload, summary: null }));
         data = { status: 'pending_review', payload: encrypt(JSON.stringify(result.payload)), reference: result.reference };
     } catch (error) {
         if (!(error instanceof ImportFailed)) new Logger('imports').error(`${source} import ${id} failed: ${(error as Error).message}`);
@@ -44,6 +47,8 @@ async function run(prisma: PrismaService, id: number, userId: number, source: ke
     await withUserLock(prisma, userId, async (tx) => {
         const purposes = source === 'cv' ? [PURPOSE.cv, 'ai_processing'] : [PURPOSE[source]];
         const consented = (await tx.consent.count({ where: { userId, purpose: { in: purposes }, revokedAt: null } })) === purposes.length;
+        const aiGone = source === 'github' && data.payload && !(await tx.consent.count({ where: { userId, purpose: 'ai_processing', revokedAt: null } }));
+        if (aiGone) data.payload = withoutSummary;
         if (consented) await tx.profileImport.updateMany({ where: { id, status: 'processing' }, data });
         else await tx.profileImport.deleteMany({ where: { id } });
     });
