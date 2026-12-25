@@ -15,8 +15,15 @@ const messages = Object.fromEntries(
 
 export function trans(locale: Locale, key: string, params: Record<string, string | number> = {}): string {
     let text = messages[locale][key] ?? messages.en[key] ?? key;
-    for (const [name, value] of Object.entries(params)) text = text.replaceAll(`:${name}`, String(value));
+    for (const [name, value] of Object.entries(params)) text = text.replaceAll(`:${name}`, () => String(value));
     return text;
+}
+
+/** "one|many" messages; every language here splits them the same way. */
+export function transChoice(locale: Locale, key: string, count: number): string {
+    const forms = trans(locale, key, { count }).split('|');
+    // Some carry a "{1}" or "[2,*]" marker.
+    return (count === 1 ? forms[0] : forms[forms.length - 1]).replace(/^(\{\d+\}|\[[^\]]*\])\s*/, '');
 }
 
 export function resolveLocale(req: Request): Locale {

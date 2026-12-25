@@ -48,6 +48,8 @@ model User {
   jobViews       JobView[]
   jobMatches     JobMatch[]
   aiUsages       AiUsage[]
+  applications   Application[]
+  companyNotes   CompanyNote[]
   // Encrypted by the application.
   anthropicApiKey String? @map("anthropic_api_key")
   profile        Profile?
@@ -135,6 +137,7 @@ model JobListing {
 
   applyOptions JobApplyOption[]
   views        JobView[]
+  applications Application[]
 
   @@unique([sourceId, externalId])
   @@index([status, sortAt, id])
@@ -396,4 +399,55 @@ model AiUsage {
   @@index([userId, createdAt])
   @@index([keyOwner, createdAt])
   @@map("ai_usages")
+}
+
+model Application {
+  id                 Int                @id @default(autoincrement())
+  userId             Int                @map("user_id")
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobListingId       Int                @map("job_listing_id")
+  job                JobListing         @relation(fields: [jobListingId], references: [id], onDelete: Cascade)
+  status             String             @default("saved") @db.VarChar(16)
+  notes              String?
+  statusChangedAt    DateTime           @map("status_changed_at") @db.Timestamptz
+  appliedAt          DateTime?          @map("applied_at") @db.Timestamptz
+  followUpRemindedAt DateTime?          @map("follow_up_reminded_at") @db.Timestamptz
+  deadlineOn         DateTime?          @map("deadline_on") @db.Date
+  deadlineRemindedAt DateTime?          @map("deadline_reminded_at") @db.Timestamptz
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  events             ApplicationEvent[]
+
+  @@unique([userId, jobListingId])
+  @@index([userId, status])
+  @@map("applications")
+}
+
+model ApplicationEvent {
+  id            Int         @id @default(autoincrement())
+  applicationId Int         @map("application_id")
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  type          String      @db.VarChar(16)
+  status        String?     @db.VarChar(16)
+  round         Int?        @db.SmallInt
+  note          String?
+  occurredAt    DateTime    @map("occurred_at") @db.Timestamptz
+
+  @@index([applicationId, occurredAt])
+  @@map("application_events")
+}
+
+model CompanyNote {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyKey String   @map("company_key") @db.VarChar(120)
+  company    String   @db.VarChar(160)
+  fact       String
+  sourceUrl  String?  @map("source_url") @db.VarChar(2048)
+  origin     String   @db.VarChar(8)
+  approved   Boolean  @default(false)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId, companyKey])
+  @@map("company_notes")
 }
