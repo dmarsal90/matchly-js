@@ -77,6 +77,7 @@ export async function exportData(prisma: PrismaService, userId: number): Promise
                     approved_at: p.approvedAt,
                 })),
                 ...(await interviewExport(prisma, userId)),
+                shared_reports: (await prisma.sharedReport.findMany({ where: { userId }, orderBy: { id: 'asc' } })).map((s) => ({ created_at: s.createdAt, expires_at: s.expiresAt, views: s.views })),
                 viewed_jobs: await prisma.jobView.count({ where: { userId } }),
             },
             matches: {
@@ -111,5 +112,7 @@ export async function prune(prisma: PrismaService, now = Date.now()): Promise<nu
     const days = Number(process.env.PRIVACY_UNVERIFIED_ACCOUNT_DAYS) || 30;
     const stale = await prisma.user.findMany({ where: { emailVerifiedAt: null, createdAt: { lt: new Date(now - days * 24 * 60 * 60 * 1000) } } });
     for (const user of stale) await deleteAccount(prisma, user);
+    // A shared report is a snapshot of personal data: gone once its link stops working.
+    await prisma.sharedReport.deleteMany({ where: { expiresAt: { lt: new Date(now) } } });
     return stale.length;
 }

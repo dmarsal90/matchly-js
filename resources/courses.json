@@ -1,0 +1,693 @@
+{
+    "catalog": {
+        "php": [
+            [
+                "PHP: The Right Way",
+                "phptherightway.com",
+                "https://phptherightway.com/",
+                "free"
+            ],
+            [
+                "PHP manual: language reference",
+                "php.net",
+                "https://www.php.net/manual/en/langref.php",
+                "free"
+            ],
+            [
+                "Laracasts: PHP and Laravel series",
+                "Laracasts",
+                "https://laracasts.com/",
+                "paid"
+            ]
+        ],
+        "laravel": [
+            [
+                "Laravel Learn",
+                "laravel.com",
+                "https://laravel.com/learn",
+                "free"
+            ],
+            [
+                "Laravel documentation",
+                "laravel.com",
+                "https://laravel.com/docs",
+                "free"
+            ],
+            [
+                "Laracasts",
+                "Laracasts",
+                "https://laracasts.com/",
+                "paid"
+            ]
+        ],
+        "javascript": [
+            [
+                "The Modern JavaScript Tutorial",
+                "javascript.info",
+                "https://javascript.info/",
+                "free"
+            ],
+            [
+                "Learn web development",
+                "MDN",
+                "https://developer.mozilla.org/en-US/docs/Learn_web_development",
+                "free"
+            ],
+            [
+                "freeCodeCamp curriculum",
+                "freeCodeCamp",
+                "https://www.freecodecamp.org/learn",
+                "free"
+            ]
+        ],
+        "typescript": [
+            [
+                "TypeScript Handbook",
+                "typescriptlang.org",
+                "https://www.typescriptlang.org/docs/handbook/intro.html",
+                "free"
+            ],
+            [
+                "Total TypeScript tutorials",
+                "Total TypeScript",
+                "https://www.totaltypescript.com/tutorials",
+                "free"
+            ],
+            [
+                "Total TypeScript workshops",
+                "Total TypeScript",
+                "https://www.totaltypescript.com/",
+                "paid"
+            ]
+        ],
+        "python": [
+            [
+                "The Python Tutorial",
+                "python.org",
+                "https://docs.python.org/3/tutorial/",
+                "free"
+            ],
+            [
+                "CS50's Introduction to Programming with Python",
+                "Harvard CS50",
+                "https://cs50.harvard.edu/python/",
+                "free"
+            ]
+        ],
+        "java": [
+            [
+                "Learn Java",
+                "dev.java",
+                "https://dev.java/learn/",
+                "free"
+            ]
+        ],
+        "kotlin": [
+            [
+                "Kotlin getting started",
+                "kotlinlang.org",
+                "https://kotlinlang.org/docs/getting-started.html",
+                "free"
+            ]
+        ],
+        "swift": [
+            [
+                "The Swift Programming Language",
+                "swift.org",
+                "https://docs.swift.org/swift-book/",
+                "free"
+            ]
+        ],
+        "csharp": [
+            [
+                "A tour of C#",
+                "Microsoft Learn",
+                "https://learn.microsoft.com/en-us/dotnet/csharp/tour-of-csharp/",
+                "free"
+            ]
+        ],
+        "cpp": [
+            [
+                "Learn C++",
+                "learncpp.com",
+                "https://www.learncpp.com/",
+                "free"
+            ]
+        ],
+        "go": [
+            [
+                "A Tour of Go",
+                "go.dev",
+                "https://go.dev/tour/",
+                "free"
+            ]
+        ],
+        "rust": [
+            [
+                "The Rust Programming Language",
+                "rust-lang.org",
+                "https://doc.rust-lang.org/book/",
+                "free"
+            ]
+        ],
+        "ruby": [
+            [
+                "Ruby documentation",
+                "ruby-lang.org",
+                "https://www.ruby-lang.org/en/documentation/",
+                "free"
+            ]
+        ],
+        "rails": [
+            [
+                "Getting Started with Rails",
+                "Rails Guides",
+                "https://guides.rubyonrails.org/getting_started.html",
+                "free"
+            ]
+        ],
+        "sql": [
+            [
+                "SQLBolt: interactive SQL lessons",
+                "SQLBolt",
+                "https://sqlbolt.com/",
+                "free"
+            ]
+        ],
+        "html": [
+            [
+                "Learn web development",
+                "MDN",
+                "https://developer.mozilla.org/en-US/docs/Learn_web_development",
+                "free"
+            ]
+        ],
+        "css": [
+            [
+                "Learn web development",
+                "MDN",
+                "https://developer.mozilla.org/en-US/docs/Learn_web_development",
+                "free"
+            ]
+        ],
+        "sass": [
+            [
+                "Sass guide",
+                "sass-lang.com",
+                "https://sass-lang.com/guide/",
+                "free"
+            ]
+        ],
+        "vue": [
+            [
+                "Vue tutorial",
+                "vuejs.org",
+                "https://vuejs.org/tutorial/",
+                "free"
+            ],
+            [
+                "Vue Mastery courses",
+                "Vue Mastery",
+                "https://www.vuemastery.com/courses",
+                "paid"
+            ]
+        ],
+        "nuxt": [
+            [
+                "Nuxt introduction",
+                "nuxt.com",
+                "https://nuxt.com/docs/getting-started/introduction",
+                "free"
+            ]
+        ],
+        "react": [
+            [
+                "Learn React",
+                "react.dev",
+                "https://react.dev/learn",
+                "free"
+            ],
+            [
+                "Epic React",
+                "Epic React",
+                "https://www.epicreact.dev/",
+                "paid"
+            ]
+        ],
+        "nextjs": [
+            [
+                "Learn Next.js",
+                "nextjs.org",
+                "https://nextjs.org/learn",
+                "free"
+            ]
+        ],
+        "angular": [
+            [
+                "Angular tutorials",
+                "angular.dev",
+                "https://angular.dev/tutorials",
+                "free"
+            ]
+        ],
+        "svelte": [
+            [
+                "Svelte tutorial",
+                "svelte.dev",
+                "https://svelte.dev/tutorial",
+                "free"
+            ]
+        ],
+        "tailwindcss": [
+            [
+                "Tailwind CSS documentation",
+                "tailwindcss.com",
+                "https://tailwindcss.com/docs/installation",
+                "free"
+            ],
+            [
+                "Refactoring UI",
+                "Refactoring UI",
+                "https://www.refactoringui.com/",
+                "paid"
+            ]
+        ],
+        "inertia": [
+            [
+                "Inertia.js documentation",
+                "inertiajs.com",
+                "https://inertiajs.com/",
+                "free"
+            ]
+        ],
+        "livewire": [
+            [
+                "Livewire quickstart",
+                "livewire.laravel.com",
+                "https://livewire.laravel.com/docs/quickstart",
+                "free"
+            ]
+        ],
+        "vite": [
+            [
+                "Vite guide",
+                "vite.dev",
+                "https://vite.dev/guide/",
+                "free"
+            ]
+        ],
+        "symfony": [
+            [
+                "Symfony Quick Tour",
+                "symfony.com",
+                "https://symfony.com/doc/current/quick_tour/index.html",
+                "free"
+            ]
+        ],
+        "wordpress": [
+            [
+                "Learn WordPress",
+                "learn.wordpress.org",
+                "https://learn.wordpress.org/",
+                "free"
+            ]
+        ],
+        "nodejs": [
+            [
+                "Learn Node.js",
+                "nodejs.org",
+                "https://nodejs.org/en/learn",
+                "free"
+            ]
+        ],
+        "django": [
+            [
+                "Django tutorial",
+                "djangoproject.com",
+                "https://docs.djangoproject.com/en/stable/intro/tutorial01/",
+                "free"
+            ]
+        ],
+        "flask": [
+            [
+                "Flask tutorial",
+                "flask.palletsprojects.com",
+                "https://flask.palletsprojects.com/en/stable/tutorial/",
+                "free"
+            ]
+        ],
+        "fastapi": [
+            [
+                "FastAPI tutorial",
+                "fastapi.tiangolo.com",
+                "https://fastapi.tiangolo.com/tutorial/",
+                "free"
+            ]
+        ],
+        "spring": [
+            [
+                "Spring guides",
+                "spring.io",
+                "https://spring.io/guides",
+                "free"
+            ]
+        ],
+        "graphql": [
+            [
+                "Introduction to GraphQL",
+                "graphql.org",
+                "https://graphql.org/learn/",
+                "free"
+            ]
+        ],
+        "react-native": [
+            [
+                "React Native: getting started",
+                "reactnative.dev",
+                "https://reactnative.dev/docs/getting-started",
+                "free"
+            ]
+        ],
+        "flutter": [
+            [
+                "Learn Flutter",
+                "flutter.dev",
+                "https://docs.flutter.dev/get-started/learn-flutter",
+                "free"
+            ]
+        ],
+        "android": [
+            [
+                "Android courses",
+                "developer.android.com",
+                "https://developer.android.com/courses",
+                "free"
+            ]
+        ],
+        "docker": [
+            [
+                "Docker get started",
+                "docker.com",
+                "https://docs.docker.com/get-started/",
+                "free"
+            ],
+            [
+                "KodeKloud courses",
+                "KodeKloud",
+                "https://kodekloud.com/courses",
+                "paid"
+            ]
+        ],
+        "kubernetes": [
+            [
+                "Kubernetes tutorials",
+                "kubernetes.io",
+                "https://kubernetes.io/docs/tutorials/",
+                "free"
+            ],
+            [
+                "KodeKloud courses",
+                "KodeKloud",
+                "https://kodekloud.com/courses",
+                "paid"
+            ]
+        ],
+        "terraform": [
+            [
+                "Terraform tutorials",
+                "HashiCorp Developer",
+                "https://developer.hashicorp.com/terraform/tutorials",
+                "free"
+            ]
+        ],
+        "ansible": [
+            [
+                "Ansible getting started",
+                "ansible.com",
+                "https://docs.ansible.com/ansible/latest/getting_started/index.html",
+                "free"
+            ]
+        ],
+        "aws": [
+            [
+                "AWS Skill Builder: free digital training",
+                "AWS",
+                "https://explore.skillbuilder.aws/learn",
+                "free"
+            ],
+            [
+                "AWS courses by Adrian Cantrill",
+                "learn.cantrill.io",
+                "https://learn.cantrill.io/",
+                "paid"
+            ]
+        ],
+        "gcp": [
+            [
+                "Google Cloud Skills Boost",
+                "Google Cloud",
+                "https://www.cloudskillsboost.google/",
+                "free"
+            ]
+        ],
+        "azure": [
+            [
+                "Azure training",
+                "Microsoft Learn",
+                "https://learn.microsoft.com/en-us/training/azure/",
+                "free"
+            ]
+        ],
+        "linux": [
+            [
+                "Linux Journey",
+                "linuxjourney.com",
+                "https://linuxjourney.com/",
+                "free"
+            ]
+        ],
+        "git": [
+            [
+                "Pro Git book",
+                "git-scm.com",
+                "https://git-scm.com/book/en/v2",
+                "free"
+            ]
+        ],
+        "github-actions": [
+            [
+                "GitHub Actions quickstart",
+                "GitHub Docs",
+                "https://docs.github.com/en/actions/quickstart",
+                "free"
+            ]
+        ],
+        "postgresql": [
+            [
+                "PostgreSQL tutorial",
+                "postgresql.org",
+                "https://www.postgresql.org/docs/current/tutorial.html",
+                "free"
+            ]
+        ],
+        "mysql": [
+            [
+                "MySQL tutorial",
+                "mysql.com",
+                "https://dev.mysql.com/doc/refman/8.0/en/tutorial.html",
+                "free"
+            ]
+        ],
+        "mongodb": [
+            [
+                "MongoDB University",
+                "MongoDB",
+                "https://learn.mongodb.com/",
+                "free"
+            ]
+        ],
+        "redis": [
+            [
+                "Redis University",
+                "Redis",
+                "https://university.redis.io/",
+                "free"
+            ]
+        ],
+        "kafka": [
+            [
+                "Confluent developer courses",
+                "Confluent",
+                "https://developer.confluent.io/courses/",
+                "free"
+            ]
+        ],
+        "pandas": [
+            [
+                "Getting started with pandas",
+                "pandas.pydata.org",
+                "https://pandas.pydata.org/docs/getting_started/index.html",
+                "free"
+            ]
+        ],
+        "numpy": [
+            [
+                "Learn NumPy",
+                "numpy.org",
+                "https://numpy.org/learn/",
+                "free"
+            ]
+        ],
+        "scikit-learn": [
+            [
+                "scikit-learn tutorials",
+                "scikit-learn.org",
+                "https://scikit-learn.org/stable/getting_started.html",
+                "free"
+            ]
+        ],
+        "pytorch": [
+            [
+                "PyTorch tutorials",
+                "pytorch.org",
+                "https://pytorch.org/tutorials/",
+                "free"
+            ]
+        ],
+        "tensorflow": [
+            [
+                "TensorFlow tutorials",
+                "tensorflow.org",
+                "https://www.tensorflow.org/tutorials",
+                "free"
+            ]
+        ],
+        "llm": [
+            [
+                "Hugging Face courses",
+                "Hugging Face",
+                "https://huggingface.co/learn",
+                "free"
+            ]
+        ],
+        "pest": [
+            [
+                "Pest documentation",
+                "pestphp.com",
+                "https://pestphp.com/docs/installation",
+                "free"
+            ]
+        ],
+        "playwright": [
+            [
+                "Playwright introduction",
+                "playwright.dev",
+                "https://playwright.dev/docs/intro",
+                "free"
+            ]
+        ],
+        "cypress": [
+            [
+                "Cypress Learn",
+                "cypress.io",
+                "https://learn.cypress.io/",
+                "free"
+            ]
+        ],
+        "jest": [
+            [
+                "Jest getting started",
+                "jestjs.io",
+                "https://jestjs.io/docs/getting-started",
+                "free"
+            ]
+        ],
+        "vitest": [
+            [
+                "Vitest guide",
+                "vitest.dev",
+                "https://vitest.dev/guide/",
+                "free"
+            ]
+        ],
+        "accessibility": [
+            [
+                "Learn Accessibility",
+                "web.dev",
+                "https://web.dev/learn/accessibility",
+                "free"
+            ]
+        ],
+        "seo": [
+            [
+                "SEO starter guide",
+                "Google Search Central",
+                "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+                "free"
+            ]
+        ],
+        "security": [
+            [
+                "Web Security Academy",
+                "PortSwigger",
+                "https://portswigger.net/web-security",
+                "free"
+            ],
+            [
+                "OWASP Top Ten",
+                "OWASP",
+                "https://owasp.org/www-project-top-ten/",
+                "free"
+            ]
+        ],
+        "agile": [
+            [
+                "The Scrum Guide",
+                "scrumguides.org",
+                "https://scrumguides.org/",
+                "free"
+            ]
+        ]
+    },
+    "hours": {
+        "language": 60,
+        "framework": 40,
+        "database": 25,
+        "cloud": 40,
+        "tool": 15,
+        "practice": 20,
+        "default": 20
+    },
+    "search": [
+        {
+            "title": "Free video courses",
+            "provider": "YouTube",
+            "url": "https://www.youtube.com/results?search_query={query}+full+course",
+            "price": "free"
+        },
+        {
+            "title": "Free tutorials and articles",
+            "provider": "freeCodeCamp",
+            "url": "https://www.freecodecamp.org/news/search/?query={query}",
+            "price": "free"
+        },
+        {
+            "title": "Free university courses",
+            "provider": "MIT OpenCourseWare",
+            "url": "https://ocw.mit.edu/search/?q={query}",
+            "price": "free"
+        },
+        {
+            "title": "Courses",
+            "provider": "Coursera",
+            "url": "https://www.coursera.org/search?query={query}",
+            "price": "paid"
+        },
+        {
+            "title": "Courses",
+            "provider": "Udemy",
+            "url": "https://www.udemy.com/courses/search/?q={query}",
+            "price": "paid"
+        }
+    ]
+}

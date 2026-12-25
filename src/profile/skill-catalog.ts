@@ -62,3 +62,4 @@ export function packageSkill(ecosystem: string, name: string): string | null {
 }
 
 export const isIgnoredLanguage = (language: string) => (data.ignored_languages as string[]).includes(language);
+export const skillType = (slug: string): string | undefined => (Object.hasOwn(catalog, slug) ? catalog[slug].type : undefined);
