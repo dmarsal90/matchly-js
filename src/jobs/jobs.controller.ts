@@ -1,3 +1,6 @@
+import { aiConfig } from '../ai/config.js';
+import { refineLater } from '../ai/features.js';
+import { aiAvailable } from '../ai/gateway.js';
 import { Controller, Get, Logger, NotFoundException, Param, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { InertiaService } from '../inertia/inertia.service.js';
@@ -13,7 +16,12 @@ import { jobOptions } from './job-options.js';
 import { jobResource, slug, withSource } from './resource.js';
 import { groupCounts, places, popularTags, remember, searchIds, visible } from './search.js';
 
-/** Signed-in extras; AI arrives later. */
+const quickApply = async (prisma: PrismaService, userId: number) => ({
+    ai_available: await aiAvailable(prisma, userId),
+    ai_consented: (await prisma.consent.count({ where: { userId, purpose: 'ai_processing', revokedAt: null } })) > 0,
+});
+
+/** Signed-in extras. */
 const viewerState = async (prisma: PrismaService, userId: number) => {
     const profile = await prisma.profile.findUnique({ where: { userId } });
     const search = profile?.searchProfile ? listingQuery(profile.searchProfile as unknown as SearchProfile) : null;
@@ -21,7 +29,7 @@ const viewerState = async (prisma: PrismaService, userId: number) => {
         onboarding_completed: Boolean(profile?.onboardingCompletedAt),
         search_query: search && Object.keys(search).length ? search : null,
         has_matches: (await prisma.jobMatch.count({ where: { userId }, take: 1 })) > 0,
-        quick_apply: { ai_available: false, ai_consented: false },
+        quick_apply: await quickApply(prisma, userId),
         email_alerts: (await prisma.consent.count({ where: { userId, purpose: 'email_alerts', revokedAt: null } })) > 0,
     };
 };
@@ -100,6 +108,7 @@ export class JobsController {
         const open = job.status === 'open';
         const ghost = open ? await ghostCheck(this.prisma, job) : null;
         const requirements = await requirementsOf(this.prisma, job);
+        if (open && requirements.source !== 'ai' && aiConfig().jobRequirements === 'lazy' && (await aiAvailable(this.prisma))) refineLater(this.prisma, job.id);
         const match = req.user ? await matchOf(this.prisma, req.user.id, job.id, open, ghost !== null) : null;
         await this.inertia.render(req, res, 'jobs/Show', {
             job: jobResource(job, Boolean(req.user), true, match),
@@ -111,7 +120,7 @@ export class JobsController {
             match,
             ghost,
             companyNotes: [],
-            quickApply: req.user ? { ai_available: false, ai_consented: false, packages: 0, latest_package_id: null } : null,
+            quickApply: req.user ? { ...(await quickApply(this.prisma, req.user.id)), packages: 0, latest_package_id: null } : null,
         });
     }
 

@@ -1,3 +1,4 @@
+import { aiAvailable } from '../ai/gateway.js';
 import { Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -103,12 +104,26 @@ export class SkillsController {
         });
     }
 
-    // shortcut: finds the catalogue's skills by name; the AI option arrives with phase 4.
+    // With AI only when ticked and consented; otherwise the catalogue's skills, found by name.
     @Post('imports/cv')
-    async analyzeCv(@Req() req: Request, @Res() res: Response) {
+    async analyzeCv(@Body() body: unknown, @Req() req: Request, @Res() res: Response) {
         const userId = req.user!.id;
         if (await throttled(this.inertia, req, res, `imports|${userId}`, 10, 'cv', 3_600_000)) return;
         const fail = (reason: string) => invalid(this.inertia, req, res, { cv: trans(resolveLocale(req), `skills.errors.${reason}`) });
+
+        const asked = (body ?? {}) as { use_ai?: unknown; ai_consent?: unknown };
+        const ticked = (value: unknown) => [true, 1, '1', 'on'].includes(value as boolean);
+        if (ticked(asked.use_ai)) {
+            if (!ticked(asked.ai_consent)) return invalid(this.inertia, req, res, { ai_consent: trans(resolveLocale(req), 'validation.accepted', { attribute: 'ai_consent' }) });
+            const cv = await this.prisma.cvDocument.findFirst({ where: { userId, isPrimary: true, status: 'extracted' } });
+            const consented = await this.prisma.consent.count({ where: { userId, purpose: 'cv_processing', revokedAt: null } });
+            if (!cv?.extractedText || !consented) return fail('no_cv_text');
+            await grantConsent(this.prisma, userId, 'ai_processing');
+            if (await aiAvailable(this.prisma, userId)) {
+                if (!(await startImport(this.prisma, userId, 'cv', String(cv.id)))) return invalid(this.inertia, req, res, { cv: trans(resolveLocale(req), 'skills.import.in_progress') });
+                return this.inertia.redirectBack(req, res, { flash: toast(req, 'skills.sources.cv.started', 'info') });
+            }
+        }
 
         // Under the lock, so the CV read cannot be deleted or its consent withdrawn halfway.
         const found = await withUserLock(this.prisma, userId, async (tx) => {
@@ -192,6 +207,9 @@ export class SkillsController {
         if (source === 'github' && (await throttled(this.inertia, req, res, 'github-all', 15, 'import', 3_600_000))) return;
 
         await grantConsent(this.prisma, userId, `${source}_import`);
+        // The "summarise with AI" box is its own consent.
+        const summarize = (body as { ai_summary?: unknown } | undefined)?.ai_summary;
+        if (source === 'github' && [true, 1, '1', 'on'].includes(summarize as boolean)) await grantConsent(this.prisma, userId, 'ai_processing');
         if (!(await startImport(this.prisma, userId, source, reference))) return invalid(this.inertia, req, res, { import: trans(resolveLocale(req), 'skills.import.in_progress') });
         return this.inertia.redirectBack(req, res, { flash: toast(req, message, 'info') });
     }
