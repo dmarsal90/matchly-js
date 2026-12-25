@@ -7,7 +7,7 @@ import type { PrismaService } from '../shared/prisma.service.js';
 import { buildResume, cleanResume, isEmptyResume, type Resume } from './resume.js';
 import { approvedFacts, type Length, letterWarnings, REVIEW_KEYS, reviewDraft, tailorResume, type Tone, type Warning, writeLetter } from './writer.js';
 
-const STALE_MS = 10 * 60_000;
+const STALE_MS = 30 * 60_000;
 
 export const resumeOf = (stored: string | null): Resume | null => (stored ? cleanResume(JSON.parse(decrypt(stored))) : null);
 const sealed = (resume: Resume) => encrypt(JSON.stringify(resume));
@@ -70,8 +70,8 @@ export function generateLater(prisma: PrismaService, packageId: number, useAi: b
     running.add(task);
 }
 
-export async function failStale(prisma: PrismaService, packageId: number): Promise<void> {
-    await prisma.applicationPackage.updateMany({ where: { id: packageId, status: 'generating', updatedAt: { lt: new Date(Date.now() - STALE_MS) } }, data: { status: 'failed', error: 'unexpected' } });
+export async function failStale(prisma: PrismaService, packageId: number, userId: number): Promise<void> {
+    await prisma.applicationPackage.updateMany({ where: { id: packageId, userId, status: 'generating', updatedAt: { lt: new Date(Date.now() - STALE_MS) } }, data: { status: 'failed', error: 'unexpected' } });
 }
 
 /** What the person changed. Returns false when nothing did. */

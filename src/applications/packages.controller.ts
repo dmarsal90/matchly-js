@@ -2,7 +2,8 @@ import { Body, Controller, Delete, Get, HttpException, NotFoundException, Param,
 import type { Request, Response } from 'express';
 import { aiAvailable } from '../ai/gateway.js';
 import { decrypt } from '../identity/crypto.js';
-import { invalid, throttled, toast } from '../identity/forms.js';
+import { invalid, toast } from '../identity/forms.js';
+import { hit } from '../identity/login-throttle.js';
 import { SignedIn, Verified } from '../identity/guards.js';
 import { InertiaService } from '../inertia/inertia.service.js';
 import { requirementsOf } from '../matching/matches.js';
@@ -40,8 +41,15 @@ export class PackagesController {
 
     private consented = async (userId: number) => (await this.prisma.consent.count({ where: { userId, purpose: 'ai_processing', revokedAt: null } })) > 0;
 
+    private async limited(req: Request, res: Response, key: string, max: number, windowMs: number): Promise<boolean> {
+        const seconds = hit(key, max, windowMs);
+        if (!seconds) return false;
+        await this.inertia.redirectBack(req, res, { flash: { toast: { type: 'error', message: trans(resolveLocale(req), 'auth.throttle', { seconds }) } } });
+        return true;
+    }
+
     /** One shared allowance for everything that writes documents. */
-    private busy = (req: Request, res: Response, field: string) => throttled(this.inertia, req, res, `quick-apply|${req.user!.id}`, 20, field, HOUR);
+    private busy = (req: Request, res: Response) => this.limited(req, res, `quick-apply|${req.user!.id}`, 20, HOUR);
 
     /** Whether the model was asked for, with the consent the box gives; null when the answer was already sent. */
     private async wantsAi(body: unknown, req: Request, res: Response): Promise<boolean | null> {
@@ -64,7 +72,7 @@ export class PackagesController {
         const job = await this.prisma.jobListing.findUnique({ where: { id: idOf(raw) }, select: { id: true, status: true } });
         if (!job || (job.status === 'flagged' && !req.user!.isAdmin)) throw new NotFoundException();
         if (job.status !== 'open' && job.status !== 'flagged') throw new HttpException('Gone', 410);
-        if (await this.busy(req, res, 'tone')) return;
+        if (await this.busy(req, res)) return;
         const locale = resolveLocale(req);
         const form = reader(body, locale);
         const tone = form.choice('tone', TONES, true);
@@ -81,7 +89,7 @@ export class PackagesController {
                 if (application) await tx.application.update({ where: { id: application.id }, data });
                 else await tx.application.create({ data: { userId, jobListingId: job.id, ...data } });
             }
-            return tx.applicationPackage.create({ data: { userId, jobListingId: job.id, status: 'generating', language: locale, tone, length } });
+            return tx.applicationPackage.create({ data: { userId, jobListingId: job.id, status: 'generating', language: locale, tone, length, useAi } });
         });
         generateLater(this.prisma, row.id, useAi);
         req.session.inertia = { flash: toast(req, 'quick_apply.started', 'info') };
@@ -91,7 +99,7 @@ export class PackagesController {
     @Get('applications/packages/:package')
     async show(@Param('package') raw: string, @Req() req: Request, @Res() res: Response) {
         const userId = req.user!.id;
-        await failStale(this.prisma, idOf(raw));
+        await failStale(this.prisma, idOf(raw), userId);
         const row = await this.own(raw, userId);
         const [job, match, history] = await Promise.all([
             this.prisma.jobListing.findUniqueOrThrow({ where: { id: row.jobListingId } }),
@@ -134,6 +142,7 @@ export class PackagesController {
     @Put('applications/packages/:package')
     async update(@Param('package') raw: string, @Body() body: unknown, @Req() req: Request, @Res() res: Response) {
         const row = await this.own(raw, req.user!.id);
+        if (await this.limited(req, res, `edit|${req.user!.id}`, 30, 60_000)) return;
         const locale = resolveLocale(req);
         if (!['draft', 'approved'].includes(row.status)) return invalid(this.inertia, req, res, { package: trans(locale, 'quick_apply.not_editable') });
         const given = (body ?? {}) as { resume?: unknown };
@@ -180,10 +189,10 @@ export class PackagesController {
     async retry(@Param('package') raw: string, @Req() req: Request, @Res() res: Response) {
         const userId = req.user!.id;
         const row = await this.own(raw, userId);
-        if (await this.busy(req, res, 'package')) return;
+        if (await this.busy(req, res)) return;
         const { count } = await this.prisma.applicationPackage.updateMany({ where: { id: row.id, status: 'failed' }, data: { status: 'generating', error: null } });
         if (!count) throw new HttpException('Conflict', 409);
-        generateLater(this.prisma, row.id, await this.consented(userId));
+        generateLater(this.prisma, row.id, row.useAi);
         return this.inertia.redirectBack(req, res);
     }
 
@@ -202,6 +211,8 @@ export class PackagesController {
             'Content-Type': extension === 'pdf' ? 'application/pdf' : 'text/plain; charset=UTF-8',
             'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${name}-${slug(job.company, '') || 'job'}.${extension}"`,
             'Cache-Control': 'private, no-store',
+            // The browser's PDF viewer counts as a plugin, which the site-wide policy forbids.
+            'Content-Security-Policy': "frame-ancestors 'self'",
         });
         res.send(body);
     }
@@ -226,7 +237,7 @@ export class PackagesController {
     private async pdf(raw: string, template: unknown, req: Request, res: Response, download: boolean) {
         const userId = req.user!.id;
         const row = await this.own(raw, userId);
-        if (await throttled(this.inertia, req, res, `pdf|${userId}|${download}`, download ? 30 : 60, 'package')) return;
+        if (hit(`pdf|${userId}|${download}`, download ? 30 : 60, 60_000)) throw new HttpException('Too Many Requests', 429);
         // Only what the person approved leaves as a file.
         if (download && row.status !== 'approved') throw new HttpException('Forbidden', 403);
         const resume = resumeOf(row.resume);
@@ -247,7 +258,7 @@ export class PackagesController {
     @Post('spontaneous/letter')
     async write(@Body() body: unknown, @Req() req: Request, @Res() res: Response) {
         const userId = req.user!.id;
-        if (await this.busy(req, res, 'company')) return;
+        if (await this.busy(req, res)) return;
         const locale = resolveLocale(req);
         const form = reader(body, locale);
         const name = form.string('company', 255, { required: true });

@@ -1,10 +1,11 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { randomUUID } from 'node:crypto';
 import { extractText, getDocumentProxy } from 'unpdf';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { packagesIdle } from '../src/applications/packages.js';
 import { cleanResume } from '../src/applications/resume.js';
-import { letterWarnings } from '../src/applications/writer.js';
+import type { Requirements } from '../src/matching/requirements.js';
+import { letterWarnings, tailorResume, templateLetter } from '../src/applications/writer.js';
 import { encrypt } from '../src/identity/crypto.js';
 import { hashPassword } from '../src/identity/password.js';
 import { PrismaService } from '../src/shared/prisma.service.js';
@@ -96,6 +97,53 @@ describe('candidatura rápida', () => {
         expect(page.flash.letter.text).toContain('Acme');
         expect(page.flash.letter.text).toContain('Eva Ruiz');
         expect((await web.send('post', '/spontaneous/letter', { company: 'Nobody' }, '/spontaneous')).status).toBe(404);
+    });
+
+    it('no toca la solicitud de otra persona ni llama a la IA sin permiso', async () => {
+        const owner = await signedIn();
+        const stuck = await prisma.applicationPackage.create({ data: { userId: owner.user.id, jobListingId: jobId, status: 'generating', language: 'es', tone: 'formal', length: 'short' } });
+        await prisma.$executeRaw`UPDATE application_packages SET updated_at = now() - interval '1 hour' WHERE id = ${stuck.id}`;
+        const other = await signedIn();
+        expect((await other.web.get(`/applications/packages/${stuck.id}`)).status).toBe(404);
+        expect((await prisma.applicationPackage.findUniqueOrThrow({ where: { id: stuck.id } })).status).toBe('generating');
+        expect((await owner.web.get(`/applications/packages/${stuck.id}`)).body.props.package.status).toBe('failed');
+
+        const fetched = vi.fn<typeof fetch>(async () => new Response('{}', { status: 500 }));
+        vi.stubGlobal('fetch', fetched);
+        try {
+            await other.web.send('post', `/jobs/${jobId}/quick-apply`, { tone: 'formal', length: 'short', use_ai: true }, `/jobs/${jobId}`);
+            expect((await other.web.get(`/jobs/${jobId}`)).body.props.errors.ai_consent).toBeTruthy();
+            await prisma.consent.create({ data: { userId: other.user.id, purpose: 'ai_processing', policyVersion: '1', grantedAt: new Date() } });
+            await other.web.send('post', `/jobs/${jobId}/quick-apply`, { tone: 'formal', length: 'short', use_ai: false }, `/jobs/${jobId}`);
+            await packagesIdle();
+            const row = await prisma.applicationPackage.findFirstOrThrow({ where: { userId: other.user.id } });
+            await prisma.applicationPackage.update({ where: { id: row.id }, data: { status: 'failed' } });
+            await other.web.send('post', `/applications/packages/${row.id}/retry`, {}, `/applications/packages/${row.id}`);
+            await packagesIdle();
+            expect(fetched).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('descarta un resumen con cifras que el CV no tiene y corta la carta con puntos suspensivos', async () => {
+        const { user } = await signedIn();
+        const master = cleanResume({ experience: [{ title: 'Dev', company: 'Tienda', started_on: '2020', finished_on: '2025', bullets: ['integración '.repeat(25)] }], skills: ['PHP'] });
+        const posting = { title: 'Backend', company: 'Acme', description: 'PHP' };
+        const needed = { required_skills: [], nice_to_have_skills: [], language: 'es' } as unknown as Requirements;
+        const answer = JSON.stringify({ summary: 'PHP developer with 20 years of experience leading a team of 5.', skills: ['PHP'], experience: [], keywords: [] });
+        vi.stubEnv('GEMINI_API_KEY', 'test-only');
+        vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: answer }] } }], usageMetadata: {} })));
+        try {
+            const tailored = await tailorResume(prisma, user.id, master, posting, needed, 'en', true);
+            expect(tailored).toMatchObject({ source: 'ai', resume: { summary: null } });
+        } finally {
+            vi.unstubAllGlobals();
+            vi.unstubAllEnvs();
+        }
+        const letter = templateLetter({ resume: master, job: posting, requirements: needed, language: 'es', tone: 'formal', length: 'short', years: 5, facts: [] });
+        expect(letter).toContain('integr');
+        expect(letter).toContain('…');
     });
 
     it('limpia lo que no es un CV y avisa de lo que la carta afirma sin respaldo', () => {

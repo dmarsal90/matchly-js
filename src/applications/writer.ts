@@ -52,18 +52,18 @@ export async function tailorResume(prisma: PrismaService, userId: number, master
     if (!useAi || (!master.experience.length && !master.skills.length)) return rules;
     const input = JSON.stringify({
         language,
-        cv: {
-            headline: master.headline,
-            summary: master.summary,
-            skills: master.skills,
-            experience: master.experience.map(({ title, company, started_on, finished_on, bullets }, index) => ({ index, title, company, started_on, finished_on, bullets })),
-        },
         job: {
             title: job.title,
             company: job.company,
             required_skills: requirements.required_skills.map((s) => s.name),
             nice_to_have_skills: requirements.nice_to_have_skills.map((s) => s.name),
             description: limit(plainText(job.description), 3000),
+        },
+        cv: {
+            headline: master.headline,
+            summary: master.summary,
+            skills: master.skills,
+            experience: master.experience.map(({ title, company, started_on, finished_on, bullets }, index) => ({ index, title, company, started_on, finished_on, bullets })),
         },
     });
     let data;
@@ -87,7 +87,9 @@ export async function tailorResume(prisma: PrismaService, userId: number, master
     const keywords = data.keywords.filter(source.contains);
     // A summary rephrases, so it is held to the technologies and figures of the CV, not to its words.
     const have = shown(master);
-    const honest = (summary: string) => found(summary).every((slug) => have.has(slug)) && (summary.match(/\d+/g) ?? []).every((figure) => resumeText(master).includes(figure));
+    const undated = { ...master, experience: master.experience.map((p) => ({ ...p, started_on: null, finished_on: null })) };
+    const figures = new Set(resumeText(undated).match(/\d+/g));
+    const honest = (summary: string) => found(summary).every((slug) => have.has(slug)) && (summary.match(/\d+/g) ?? []).every((figure) => figures.has(figure));
     const resume = cleanResume({
         ...base,
         summary: data.summary && honest(data.summary) ? data.summary : base.summary,
@@ -168,7 +170,10 @@ export function templateLetter({ resume, job, requirements, language, tone, leng
     const skillList = skills.length < 2 ? skills.join('') : `${skills.slice(0, -1).join(', ')} ${t('and')} ${skills.at(-1)}`;
     const { company } = job;
     const current = resume.experience[0];
-    const clip = (bullet: string) => limit(bullet.trim(), 180).replace(/[.;]+$/, '');
+    const clip = (bullet: string) => {
+        const text = bullet.trim();
+        return text.length > 180 ? `${text.slice(0, 180).trimEnd()}…` : text.replace(/[.;]+$/, '');
+    };
     const experience: string[] = [];
     if (current?.company) {
         const role = t(current.finished_on === null ? 'current_role' : 'last_role', { title: current.title, company: current.company });

@@ -465,6 +465,7 @@ model ApplicationPackage {
   language      String     @db.VarChar(8)
   tone          String     @db.VarChar(16)
   length        String     @db.VarChar(8)
+  useAi         Boolean    @default(false) @map("use_ai")
   coverLetter   String?    @map("cover_letter")
   resume        String?
   masterResume  String?    @map("master_resume")
