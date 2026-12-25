@@ -128,7 +128,7 @@ interface Position {
 }
 
 /** The listed skills, plus those named in the positions with the years spent in them. */
-function skillsFrom(listed: Map<string, string>, positions: Position[]) {
+export function skillsFrom(listed: Map<string, string>, positions: Position[]) {
     const usage = new Map<string, { years: number; last: number; positions: string[] }>();
     for (const position of positions) {
         const [years, endYear] = span(position.started_on, position.finished_on);

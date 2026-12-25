@@ -1,6 +1,10 @@
 import 'dotenv/config';
 import { forget } from '../jobs/search.js';
-import { scoreEveryone } from '../matching/matches.js';
+import { aiConfig } from '../ai/config.js';
+import { refineRequirements } from '../ai/features.js';
+import { aiAvailable } from '../ai/gateway.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { openListings, scoreEveryone } from '../matching/matches.js';
 import { PrismaService } from '../shared/prisma.service.js';
 import { checkLinks, closeExpired, ingest, waiting } from './run.js';
 import { allSources, enabled } from './sources/index.js';
@@ -36,6 +40,20 @@ try {
             }),
         );
         console.log(`scored for ${await scoreEveryone(prisma)} users`);
+        // shortcut: at most 200 a run; the next run takes the rest.
+        if (aiConfig().jobRequirements === 'all' && (await aiAvailable(prisma))) {
+            const pending = await prisma.jobListing.findMany({ where: { AND: [openListings(), { OR: [{ requirements: { equals: Prisma.DbNull } }, { requirements: { path: ['source'], equals: 'rules' } }] }] }, select: { id: true }, take: 200 });
+            let refined = 0;
+            for (const job of pending) {
+                try {
+                    if (await refineRequirements(prisma, job.id)) refined++;
+                } catch (error) {
+                    console.log(`requirements of ${job.id} not refined: ${(error as Error).message}`);
+                    if ((error as Error).message === 'budget_exceeded') break;
+                }
+            }
+            console.log(`refined ${refined} postings`);
+        }
     } else throw new Error('Say ingest, close-expired or check-links.');
 } finally {
     forget();

@@ -50,6 +50,10 @@ export async function exportData(prisma: PrismaService, userId: number): Promise
                 linked_accounts: user.socialAccounts.map((a) => ({ provider: a.provider, nickname: a.nickname })),
             },
             profile: career.section,
+            ai_usage: (await prisma.aiUsage.findMany({ where: { userId }, orderBy: { id: 'asc' } })).map((u) => ({
+                task: u.task, provider: u.provider, model: u.model, key: u.keyOwner, input_tokens: u.inputTokens, output_tokens: u.outputTokens,
+                cost_usd: u.costUsd.toNumber(), success: u.success, at: u.createdAt,
+            })),
             matches: {
                 scores: (await prisma.jobMatch.findMany({ where: { userId }, orderBy: { score: 'desc' }, include: { job: { select: { title: true, company: true } } } })).map((m) => ({
                     job: `${m.job.title} · ${m.job.company}`,

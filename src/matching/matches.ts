@@ -114,6 +114,11 @@ const running = new Map<number, Promise<void>>();
 /** One posting right now, without waiting for a run over all of them. */
 export const scoreJob = (prisma: PrismaService, userId: number, jobId: number) => scoreNow(prisma, userId, [jobId]);
 
+/** A posting's requirements changed: its score for everyone who has one. */
+export async function rescoreJob(prisma: PrismaService, jobId: number): Promise<void> {
+    for (const user of await scorable(prisma)) await scoreNow(prisma, user.id, [jobId]).catch((error: unknown) => failed(user.id, error));
+}
+
 /** Scores for one person, one run at a time so an older profile never wins over a newer one. */
 function scoreUser(prisma: PrismaService, userId: number): Promise<void> {
     const next = (running.get(userId) ?? Promise.resolve()).then(() => scoreNow(prisma, userId));
@@ -141,13 +146,16 @@ export const matchingIdle = async () => {
     while (running.size) await Promise.all(running.values());
 };
 
-/** After an ingestion: every verified person with a profile. */
-// shortcut: rescores every open posting for each person; keep to the changed ones once that is slow.
-export async function scoreEveryone(prisma: PrismaService): Promise<number> {
-    const users = await prisma.user.findMany({
+const scorable = (prisma: PrismaService) =>
+    prisma.user.findMany({
         where: { emailVerifiedAt: { not: null }, OR: [{ profile: { onboardingCompletedAt: { not: null } } }, { skills: { some: {} } }] },
         select: { id: true },
     });
+
+/** After an ingestion: every verified person with a profile. */
+// shortcut: rescores every open posting for each person; keep to the changed ones once that is slow.
+export async function scoreEveryone(prisma: PrismaService): Promise<number> {
+    const users = await scorable(prisma);
     // One person's failure does not leave the rest unscored.
     for (const user of users) await scoreUser(prisma, user.id).catch((error: unknown) => failed(user.id, error));
     return users.length;

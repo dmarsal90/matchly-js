@@ -47,6 +47,9 @@ model User {
   consents       Consent[]
   jobViews       JobView[]
   jobMatches     JobMatch[]
+  aiUsages       AiUsage[]
+  // Encrypted by the application.
+  anthropicApiKey String? @map("anthropic_api_key")
   profile        Profile?
   cvDocuments    CvDocument[]
   skills         UserSkill[]
@@ -369,4 +372,28 @@ model JobMatch {
   @@unique([userId, jobListingId])
   @@index([userId, eligible, score])
   @@map("job_matches")
+}
+
+/// One call to a model. Kept, without the person, when the account goes, so totals stay right.
+model AiUsage {
+  id               Int      @id @default(autoincrement())
+  userId           Int?     @map("user_id")
+  user             User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  task             String   @db.VarChar(40)
+  provider         String   @db.VarChar(24)
+  model            String   @db.VarChar(120)
+  keyOwner         String   @map("key_owner") @db.VarChar(8)
+  inputTokens      Int      @map("input_tokens")
+  outputTokens     Int      @map("output_tokens")
+  cacheReadTokens  Int      @map("cache_read_tokens")
+  cacheWriteTokens Int      @map("cache_write_tokens")
+  costUsd          Decimal  @map("cost_usd") @db.Decimal(12, 6)
+  success          Boolean
+  error            String?  @db.VarChar(250)
+  durationMs       Int      @map("duration_ms")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId, createdAt])
+  @@index([keyOwner, createdAt])
+  @@map("ai_usages")
 }
