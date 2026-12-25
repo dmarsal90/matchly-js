@@ -350,6 +350,22 @@ export class AdminController {
         );
     }
 
+    /** What the Pulse card showed: the last week, by metric and page. */
+    @Get('vitals')
+    async vitals(@Req() req: Request, @Res() res: Response) {
+        const rows = await this.prisma.webVital.groupBy({ by: ['metric', 'page'], where: { day: { gte: new Date(Date.now() - 7 * 86_400_000) } }, _sum: { samples: true, total: true }, _max: { worst: true }, orderBy: [{ metric: 'asc' }, { page: 'asc' }] });
+        // Google's "good" and "poor" limits (milliseconds; CLS in thousandths).
+        const limits: Record<string, [number, number]> = { LCP: [2500, 4000], INP: [200, 500], CLS: [100, 250], TTFB: [800, 1800] };
+        const show = (metric: string, value: number) => (metric === 'CLS' ? (value / 1000).toFixed(3) : `${Math.round(value)} ms`);
+        const cells = rows.map((r, id) => {
+                const average = r._sum.total! / r._sum.samples!;
+                const [good, poor] = limits[r.metric]!;
+            return { id, cells: [r.metric, r.page, r._sum.samples, show(r.metric, average), show(r.metric, r._max.worst!), average <= good ? 'good' : average <= poor ? 'needs work' : 'poor'], actions: [] };
+        });
+        // At most four rows for each page of the app: all on one screen.
+        await this.table(req, res, 'vitals', ['Metric', 'Page', 'Samples', 'Average', 'Worst', 'Rating'], [], 0, { rows: paginate(cells, cells.length, 1, Math.max(1, cells.length)) });
+    }
+
     @Get('users')
     async users(@Query('q') rawQ: unknown, @Req() req: Request, @Res() res: Response) {
         const q = text(rawQ);

@@ -620,3 +620,16 @@ model ExtensionToken {
   @@index([userId])
   @@map("extension_tokens")
 }
+
+// One row per day, metric and page; pruned after a week.
+model WebVital {
+  day     DateTime @db.Date
+  metric  String   @db.VarChar(4)
+  page    String   @db.VarChar(80)
+  samples Int
+  total   Float
+  worst   Int
+
+  @@id([day, metric, page])
+  @@map("web_vitals")
+}

@@ -7,6 +7,7 @@ import {
     ArrowLeft,
     Briefcase,
     Building2,
+    Gauge,
     ChartColumn,
     LayoutDashboard,
     PanelLeft,
@@ -24,6 +25,7 @@ const items = [
     { label: 'ATS companies', href: '/admin/companies', icon: Building2 },
     { label: 'Users', href: '/admin/users', icon: Users },
     { label: 'Ingestion runs', href: '/admin/runs', icon: ChartColumn },
+    { label: 'Web vitals', href: '/admin/vitals', icon: Gauge },
 ];
 const current = computed(() => page.url.split('?')[0]);
 const flagged = computed(() => Number(page.props.flagged ?? 0));

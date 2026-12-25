@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../src/identity/password.js';
 import { revokeConsent } from '../src/identity/privacy.js';
-import { githubUsername } from '../src/profile/github.js';
+import { githubUsername, readGithub } from '../src/profile/github.js';
 import { importsIdle } from '../src/profile/imports.js';
 import { packagesIn } from '../src/profile/manifests.js';
 import { pageText, readPortfolio, robotsAllow } from '../src/profile/portfolio.js';
@@ -49,6 +49,7 @@ const github = async (url: string | URL | Request) => {
     }
     if (path === '/repos/Eva/tienda/languages') return json({ PHP: 900, Shell: 10 });
     if (path === '/repos/Eva/tienda/contents/') return json([{ name: 'composer.json', type: 'file', size: 50 }, { name: 'Dockerfile', type: 'file', size: 10 }]);
+    if (path === '/repos/Eva/tienda/readme') return new Response('# Tienda\n\n![badge](https://x.test/b.svg) <p>Una <a href="https://x.test">tienda</a></p> con [Stripe](https://stripe.com).');
     if (path === '/repos/Eva/tienda/contents/composer.json') return new Response('{"require":{"laravel/framework":"^12"}}');
     return json({}, 404);
 };
@@ -117,6 +118,14 @@ describe('importar GitHub', () => {
         const skills = Object.fromEntries(review.data.skills.map((s: { skill: string }) => [s.skill, s]));
         expect(Object.keys(skills).sort()).toEqual(['docker', 'laravel', 'php', 'vue']);
         expect(skills.laravel.evidence).toMatchObject({ repository_count: 1, repositories: ['tienda'], signals: ['dependency'] });
+    });
+
+    it('lee el README solo con token y deja la prosa', async () => {
+        vi.stubGlobal('fetch', vi.fn(github));
+        const found = await readGithub('eva', 'token');
+        expect(found.repositories[0]).toMatchObject({ readme_excerpt: '# Tienda\n\n Una tienda con Stripe.' });
+        vi.stubEnv('GITHUB_API_TOKEN', '');
+        expect((await readGithub('eva', null)).repositories[0]).toMatchObject({ readme_excerpt: null });
     });
 
     it('anota el motivo cuando falla y no deja dos lecturas a la vez', async () => {
