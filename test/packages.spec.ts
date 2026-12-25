@@ -2,7 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { randomUUID } from 'node:crypto';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { packagesIdle } from '../src/applications/packages.js';
+import { writingIdle } from '../src/applications/background.js';
 import { cleanResume } from '../src/applications/resume.js';
 import type { Requirements } from '../src/matching/requirements.js';
 import { letterWarnings, tailorResume, templateLetter } from '../src/applications/writer.js';
@@ -49,7 +49,7 @@ describe('candidatura rápida', () => {
     it('prepara CV y carta, se edita, se aprueba y solo entonces se descarga', async () => {
         const { user, web } = await signedIn();
         await web.send('post', `/jobs/${jobId}/quick-apply`, { tone: 'formal', length: 'short' }, `/jobs/${jobId}`);
-        await packagesIdle();
+        await writingIdle();
         const row = await prisma.applicationPackage.findFirstOrThrow({ where: { userId: user.id } });
         expect(row.status).toBe('draft');
         expect(row.coverLetter + row.resume!).not.toMatch(/Acme|Tienda/);
@@ -115,11 +115,11 @@ describe('candidatura rápida', () => {
             expect((await other.web.get(`/jobs/${jobId}`)).body.props.errors.ai_consent).toBeTruthy();
             await prisma.consent.create({ data: { userId: other.user.id, purpose: 'ai_processing', policyVersion: '1', grantedAt: new Date() } });
             await other.web.send('post', `/jobs/${jobId}/quick-apply`, { tone: 'formal', length: 'short', use_ai: false }, `/jobs/${jobId}`);
-            await packagesIdle();
+            await writingIdle();
             const row = await prisma.applicationPackage.findFirstOrThrow({ where: { userId: other.user.id } });
             await prisma.applicationPackage.update({ where: { id: row.id }, data: { status: 'failed' } });
             await other.web.send('post', `/applications/packages/${row.id}/retry`, {}, `/applications/packages/${row.id}`);
-            await packagesIdle();
+            await writingIdle();
             expect(fetched).not.toHaveBeenCalled();
         } finally {
             vi.unstubAllGlobals();

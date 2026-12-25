@@ -1,3 +1,4 @@
+import { interviewExport } from '../applications/feedback.js';
 import { decrypt } from './crypto.js';
 import { strToU8, zipSync } from 'fflate';
 import { withUserLock } from '../shared/user-lock.js';
@@ -75,6 +76,7 @@ export async function exportData(prisma: PrismaService, userId: number): Promise
                     created_at: p.createdAt,
                     approved_at: p.approvedAt,
                 })),
+                ...(await interviewExport(prisma, userId)),
                 viewed_jobs: await prisma.jobView.count({ where: { userId } }),
             },
             matches: {

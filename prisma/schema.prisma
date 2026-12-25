@@ -418,6 +418,9 @@ model Application {
   deadlineRemindedAt DateTime?          @map("deadline_reminded_at") @db.Timestamptz
   createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz
   events             ApplicationEvent[]
+  interviewPrep      InterviewPrep?
+  answers            InterviewAnswer[]
+  sessions           InterviewSession[]
 
   @@unique([userId, jobListingId])
   @@index([userId, status])
@@ -479,4 +482,47 @@ model ApplicationPackage {
 
   @@index([userId, jobListingId])
   @@map("application_packages")
+}
+
+/// The content, the answers and their feedback are encrypted by the application.
+model InterviewPrep {
+  id            Int         @id @default(autoincrement())
+  applicationId Int         @unique @map("application_id")
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  status        String      @db.VarChar(16)
+  language      String      @db.VarChar(8)
+  source        String?     @db.VarChar(8)
+  content       String?
+  warnings      Json        @default("[]")
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("interview_preps")
+}
+
+model InterviewAnswer {
+  id             Int         @id @default(autoincrement())
+  applicationId  Int         @map("application_id")
+  application    Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  questionKey    String      @map("question_key") @db.VarChar(40)
+  answer         String
+  feedback       String?
+  feedbackSource String?     @map("feedback_source") @db.VarChar(8)
+  updatedAt      DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([applicationId, questionKey])
+  @@map("interview_answers")
+}
+
+model InterviewSession {
+  id            Int         @id @default(autoincrement())
+  applicationId Int         @map("application_id")
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  score         Int
+  answered      Int
+  total         Int
+  content       String
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([applicationId])
+  @@map("interview_sessions")
 }
