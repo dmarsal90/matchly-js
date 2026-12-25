@@ -6,15 +6,15 @@ Tiene las mismas funciones que la app original: cuentas, perfil y CV, búsqueda 
 
 ## Arrancar
 
-Necesita Node 22 y PostgreSQL.
+Necesita Node 22, PostgreSQL y [pnpm](https://pnpm.io/installation) (la versión está fijada en `package.json`).
 
 ```bash
 cp .env.example .env      # DATABASE_URL, APP_KEY (32 bytes o más) y SEED_PASSWORD
-npm ci
-npx prisma migrate deploy
-npx prisma db seed        # usuario demo@example.com y ofertas inventadas (solo desarrollo)
-npm run build
-npm start                 # http://localhost:3000
+pnpm install
+pnpm exec prisma migrate deploy
+pnpm exec prisma db seed                   # usuario demo@example.com y ofertas inventadas (solo desarrollo)
+pnpm build
+pnpm start                                 # http://localhost:3000
 ```
 
 Correo: sin `RESEND_API_KEY`, `BREVO_API_KEY` ni `MAILPIT_URL`, en local los mensajes (con sus enlaces) salen por la consola.
@@ -25,8 +25,8 @@ Los planes gratuitos cambian: compruébalos antes de empezar.
 
 1. **Supabase**: crea un proyecto y, en Storage, un bucket **privado** llamado `cvs`. Copia la cadena de conexión *Session pooler* (Render solo tiene IPv4) y descarga el certificado de la base (*Database settings → SSL*).
 2. **Render**: nuevo *Web Service* gratuito desde este repositorio, con:
-   - Build: `npm ci --include=dev && npm run build && npx prisma migrate deploy`
-   - Start: `npm start`
+   - Build: `pnpm install --frozen-lockfile --prod=false && pnpm build && pnpm exec prisma migrate deploy`
+   - Start: `pnpm start`
    - *Secret file* `prod-ca-2021.crt` con el certificado.
    - La app no usa la *Data API* de Supabase; las migraciones activan RLS sin políticas para que no sirva las tablas, y puedes además desactivarla en el panel.
 3. **Variables de entorno** en Render:
@@ -40,7 +40,7 @@ Los planes gratuitos cambian: compruébalos antes de empezar.
      - **Resend, con dominio propio**: verifica el dominio y pon `RESEND_API_KEY` y `MAIL_FROM`.
    - Opcionales: claves de IA, Google, GitHub y fuentes de ofertas (ver [.env.example](.env.example)).
 4. **Tareas programadas**: en GitHub, *Settings → Secrets → Actions*, añade `APP_URL` y `CRON_SECRET` con los mismos valores. GitHub pausa los horarios de un repositorio público tras 60 días sin actividad; se reactivan en la pestaña *Actions*.
-5. **Tu cuenta de administrador**: regístrate en la web y ejecuta en tu equipo, con la `DATABASE_URL` de Supabase (y la ruta local del certificado): `npm run users:admin grant tu@correo`. Añade `verify` al final si todavía no tienes correo configurado.
+5. **Tu cuenta de administrador**: regístrate en la web y ejecuta en tu equipo, con la `DATABASE_URL` de Supabase (y la ruta local del certificado): `pnpm users:admin grant tu@correo`. Añade `verify` al final si todavía no tienes correo configurado.
 
 Tras el primer despliegue, comprueba que los límites de intentos distinguen visitantes: si el fallo de inicio de sesión de una persona bloquea a otra desde una red distinta, ajusta `TRUST_PROXY_HOPS` (número de proxies delante de la app).
 
@@ -49,10 +49,10 @@ El servicio gratuito se duerme tras un rato sin visitas y tarda en despertar. An
 ## Ofertas reales
 
 ```bash
-npm run ingest                  # las fuentes activas a las que les toca
-npm run ingest -- remotive      # una fuente concreta, ya
-npm run jobs:close-expired      # cierra las más antiguas que JOBS_MAX_AGE_DAYS
-npm run jobs:check-links        # cierra las que ya no existen en su web
+pnpm ingest                                # las fuentes activas a las que les toca
+pnpm ingest remotive                       # una fuente concreta, ya
+pnpm jobs:close-expired                    # cierra las más antiguas que JOBS_MAX_AGE_DAYS
+pnpm jobs:check-links                      # cierra las que ya no existen en su web
 ```
 
 Antes de activar una fuente, revisa sus condiciones en [docs/job-source-terms.md](docs/job-source-terms.md). Las empresas cuyos portales se leen se gestionan en `/admin/companies`.
@@ -60,18 +60,18 @@ Antes de activar una fuente, revisa sus condiciones en [docs/job-source-terms.md
 ## Mantenimiento
 
 ```bash
-npm run jobs:sources                       # estado de cada fuente
-npm run matching:recalculate [id]          # vuelve a puntuar (todos o un usuario)
-npm run jobs:extract-requirements [ai] [n] # requisitos que faltan; con «ai» gasta el presupuesto de IA
-npm run courses:check                      # enlaces de cursos que ya no responden
+pnpm jobs:sources                          # estado de cada fuente
+pnpm matching:recalculate [id]             # vuelve a puntuar (todos o un usuario)
+pnpm jobs:extract-requirements [ai] [n]    # requisitos que faltan; con «ai» gasta el presupuesto de IA
+pnpm courses:check                         # enlaces de cursos que ya no responden
 ```
 
 ## Comprobaciones
 
 ```bash
-npm test                  # usa la base <nombre>_test, que se crea sola
-npm run lint && npm run types:check
-npm run build && npx playwright test
+pnpm test                                  # usa la base <nombre>_test, que se crea sola
+pnpm lint && pnpm types:check
+pnpm build && pnpm exec playwright test
 ```
 
 ## Decisiones

@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import { PrismaService } from '../shared/prisma.service.js';
 
-// Words, not --flags: npm keeps unknown flags for itself, and a lost "revoke" would grant instead.
-const USAGE = 'Usage: npm run users:admin <grant|revoke> <email> [verify]  (verify: for servers without a mail provider)';
+// Words, not --flags: a package manager may keep unknown flags for itself, and a lost "revoke" would grant instead.
+const USAGE = 'Usage: pnpm users:admin <grant|revoke> <email> [verify]  (verify: for servers without a mail provider)';
 const [action, address, verify, ...rest] = process.argv.slice(2);
 const prisma = new PrismaService();
 try {

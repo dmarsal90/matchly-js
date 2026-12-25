@@ -67,7 +67,7 @@ test('ajustes, doble factor y llave de acceso', async ({ page, context }) => {
 
     // The admin panel fits a desktop and a phone screen.
     const size = page.viewportSize()!;
-    execFileSync('npm', ['run', 'users:admin', 'grant', 'demo@example.com']);
+    execFileSync('pnpm', ['users:admin', 'grant', 'demo@example.com']);
     try {
         for (const width of [1280, 390]) {
             await page.setViewportSize({ width, height: 800 });
@@ -89,7 +89,7 @@ test('ajustes, doble factor y llave de acceso', async ({ page, context }) => {
         await expect(page.getByRole('button', { name: 'Add company' })).toBeVisible();
         await page.screenshot({ path: 'test-results-shots/admin-companies-sorted.png' });
     } finally {
-        execFileSync('npm', ['run', 'users:admin', 'revoke', 'demo@example.com']);
+        execFileSync('pnpm', ['users:admin', 'revoke', 'demo@example.com']);
     }
     await page.setViewportSize(size);
 
