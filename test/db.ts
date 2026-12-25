@@ -9,5 +9,5 @@ export function testDatabaseUrl(): string {
 }
 
 export default function setup(): void {
-    execFileSync('npx', ['prisma', 'migrate', 'deploy'], { env: { ...process.env, DATABASE_URL: testDatabaseUrl() }, stdio: 'pipe' });
+    execFileSync('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], { env: { ...process.env, DATABASE_URL: testDatabaseUrl() }, stdio: 'pipe' });
 }
