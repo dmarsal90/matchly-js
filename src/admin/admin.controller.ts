@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { matchNewJobs } from '../alerts/send.js';
 import { later } from '../applications/background.js';
 import { idOf } from '../applications/request.js';
-import { invalid, toast } from '../identity/forms.js';
+import { invalid } from '../identity/forms.js';
 import { SignedIn, Verified } from '../identity/guards.js';
 import { deleteAccount } from '../identity/privacy.js';
 import { InertiaService } from '../inertia/inertia.service.js';
@@ -40,7 +40,25 @@ interface Row {
     link?: string;
     cells: (string | number | null)[];
     actions: Action[];
+    edit?: Record<string, string>;
 }
+const WORK_MODES = ['remote', 'hybrid', 'onsite'];
+const RUN_STATUSES = ['running', 'succeeded', 'partial', 'failed'];
+const YES_NO = ['yes', 'no'];
+const COMPANY_SAVED = { toast: { type: 'success', message: 'Company saved' } };
+/** A dropdown above a table; only values among its options are applied. */
+const select = (req: Request, name: string, label: string, options: (string | [string, string])[]) => {
+    const list = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : { value: o[0], label: o[1] }));
+    const raw = text(req.query[name]);
+    return { name, label, options: list, value: list.some((o) => o.value === raw) ? raw : '' };
+};
+/** `?sort=name` or `?sort=-name`, only for the columns listed; `columns` tells the view which header asks for what. */
+const sorting = (req: Request, columns: Record<string, string>, fallback: string) => {
+    const raw = text(req.query.sort);
+    const value = Object.values(columns).includes(raw.replace(/^-/, '')) ? raw : fallback;
+    return { columns, value, key: value.replace(/^-/, ''), dir: value.startsWith('-') ? ('desc' as const) : ('asc' as const) };
+};
+const like = (q: string) => ({ contains: q, mode: 'insensitive' as const });
 const when = (date: Date | null) => (date ? date.toISOString().slice(0, 16).replace('T', ' ') : null);
 const post = (label: string, url: string, confirm = false): Action => ({ label, method: 'post', url, confirm });
 const text = (value: unknown) => (typeof value === 'string' ? value.replaceAll('\0', '').trim().slice(0, 100) : '');
@@ -57,7 +75,7 @@ export class AdminController {
     private async table(req: Request, res: Response, section: string, columns: string[], rows: Row[], total: number, extra: object = {}) {
         // The sidebar shows how many postings wait for review.
         const flagged = await this.prisma.jobListing.count({ where: { status: 'flagged' } });
-        await this.inertia.render(req, res, 'admin/Index', { flagged, section, columns, rows: paginate(rows, total, this.page(req), PER_PAGE), stats: [], filters: null, platforms: null, ...extra });
+        await this.inertia.render(req, res, 'admin/Index', { flagged, section, columns, rows: paginate(rows, total, this.page(req), PER_PAGE), stats: [], filters: null, sort: null, platforms: null, ...extra });
     }
 
     private page(req: Request) {
@@ -94,24 +112,41 @@ export class AdminController {
     }
 
     @Get('jobs')
-    async jobs(@Query('q') rawQ: unknown, @Query('status') rawStatus: unknown, @Req() req: Request, @Res() res: Response) {
+    async jobs(@Query('q') rawQ: unknown, @Req() req: Request, @Res() res: Response) {
         const q = text(rawQ);
-        const status = ['open', 'flagged', 'closed'].includes(text(rawStatus)) ? text(rawStatus) : '';
-        const where = { ...(status && { status }), ...(q && { OR: [{ title: { contains: q, mode: 'insensitive' as const } }, { company: { contains: q, mode: 'insensitive' as const } }] }) };
-        const jobs = await this.prisma.jobListing.findMany({ where, orderBy: [{ sortAt: 'desc' }, { id: 'desc' }], include: { source: true }, ...this.slice(req) });
+        const sources = await this.prisma.source.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } });
+        const status = select(req, 'status', 'Status', ['open', 'flagged', 'closed']);
+        const source = select(
+            req,
+            'source',
+            'Source',
+            sources.map((s) => [String(s.id), s.name]),
+        );
+        const workMode = select(req, 'work_mode', 'Work mode', WORK_MODES);
+        const duplicate = select(req, 'duplicate', 'Duplicate', YES_NO);
+        const sort = sorting(req, { Source: 'source', Posted: 'posted' }, '-posted');
+        const where = {
+            ...(status.value && { status: status.value }),
+            ...(source.value && { sourceId: Number(source.value) }),
+            ...(workMode.value && { workMode: workMode.value }),
+            ...(duplicate.value && { duplicateOfId: duplicate.value === 'yes' ? { not: null } : null }),
+            ...(q && { OR: [{ title: like(q) }, { company: like(q) }] }),
+        };
+        const order = sort.key === 'source' ? { source: { name: sort.dir } } : { sortAt: sort.dir };
+        const jobs = await this.prisma.jobListing.findMany({ where, orderBy: [order, { id: 'desc' }], include: { source: true }, ...this.slice(req) });
         await this.table(
             req,
             res,
             'jobs',
-            ['Title', 'Company', 'Source', 'Status', 'Why held', 'Seen'],
+            ['Title', 'Company', 'Source', 'Status', 'Work mode', 'Remote scope', 'Why held', 'Posted'],
             jobs.map((job) => ({
                 id: job.id,
                 link: `/jobs/${job.duplicateOfId ?? job.id}`,
-                cells: [job.title, job.company, job.source.name, job.duplicateOfId ? `${job.status} (duplicate)` : job.status, ((job.flagReasons as string[] | null) ?? []).join(', '), when(job.firstSeenAt)],
+                cells: [job.title, job.company, job.source.name, job.duplicateOfId ? `${job.status} (duplicate)` : job.status, job.workMode, job.remoteScope, ((job.flagReasons as string[] | null) ?? []).join(', '), when(job.sortAt)],
                 actions: [...(job.status === 'flagged' ? [post('Approve', `/admin/jobs/${job.id}/approve`)] : []), ...(job.status !== 'closed' ? [post('Reject', `/admin/jobs/${job.id}/reject`, true)] : [])],
             })),
             await this.prisma.jobListing.count({ where }),
-            { filters: { q, status } },
+            { filters: { q, selects: [status, source, workMode, duplicate] }, sort },
         );
     }
 
@@ -145,20 +180,30 @@ export class AdminController {
     }
 
     @Get('sources')
-    async sources(@Req() req: Request, @Res() res: Response) {
-        const sources = await this.prisma.source.findMany({ orderBy: { key: 'asc' }, include: { _count: { select: { jobs: { where: { status: 'open', duplicateOfId: null } } } } } });
+    async sources(@Query('q') rawQ: unknown, @Req() req: Request, @Res() res: Response) {
+        const q = text(rawQ);
+        const sort = sorting(req, { Source: 'source', 'Open jobs': 'jobs', 'Last fetch': 'fetched' }, 'source');
+        const sources = await this.prisma.source.findMany({
+            where: q ? { OR: [{ name: like(q) }, { key: like(q) }] } : {},
+            orderBy: { key: 'asc' },
+            include: { _count: { select: { jobs: { where: { status: 'open', duplicateOfId: null } } } } },
+        });
+        // A dozen rows: sorted here, since the database cannot order by a filtered count.
+        const value = (s: (typeof sources)[number]) => (sort.key === 'jobs' ? s._count.jobs : sort.key === 'fetched' ? (s.lastFetchedAt?.getTime() ?? 0) : s.key);
+        sources.sort((a, b) => (value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0) * (sort.dir === 'asc' ? 1 : -1));
         const known = new Set(allSources().map((s) => s.key));
         await this.table(
             req,
             res,
             'sources',
-            ['Source', 'Enabled', 'Open jobs', 'Last success', 'Failures', 'Last error'],
+            ['Source', 'Enabled', 'Open jobs', 'Last fetch', 'Last success', 'Failures', 'Last error'],
             sources.map((s) => ({
                 id: s.id,
-                cells: [s.name, s.enabled ? 'yes' : 'no', s._count.jobs, when(s.lastSucceededAt) ?? 'never', s.consecutiveFailures, s.lastError?.slice(0, 200) ?? null],
+                cells: [s.name, s.enabled ? 'yes' : 'no', s._count.jobs, when(s.lastFetchedAt) ?? 'never', when(s.lastSucceededAt) ?? 'never', s.consecutiveFailures, s.lastError?.slice(0, 200) ?? null],
                 actions: known.has(s.key) ? [post(s.enabled ? 'Disable' : 'Enable', `/admin/sources/${s.id}/toggle`), post('Ingest now', `/admin/sources/${s.id}/ingest`, true)] : [],
             })),
             sources.length,
+            { filters: { q, selects: [] }, sort },
         );
     }
 
@@ -179,13 +224,21 @@ export class AdminController {
     async ingest(@Param('source') raw: string, @Req() req: Request, @Res() res: Response) {
         const source = await this.source(raw);
         if (!allSources().some((s) => s.key === source.key)) throw new NotFoundException();
-        later(`ingest ${source.key}`, ingestAll({ prisma: this.prisma, mailer: this.mailer }, [source.key]).then(() => {}));
+        later(
+            `ingest ${source.key}`,
+            ingestAll({ prisma: this.prisma, mailer: this.mailer }, [source.key]).then(() => {}),
+        );
         return this.inertia.redirectBack(req, res, { flash: { toast: { type: 'success', message: `Ingestion of ${source.name} started` } } });
     }
 
     @Get('companies')
-    async companies(@Req() req: Request, @Res() res: Response) {
-        const companies = await this.prisma.atsCompany.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }], ...this.slice(req) });
+    async companies(@Query('q') rawQ: unknown, @Req() req: Request, @Res() res: Response) {
+        const q = text(rawQ);
+        const platform = select(req, 'platform', 'Platform', PLATFORMS);
+        const sort = sorting(req, { Name: 'name', Platform: 'platform', Jobs: 'jobs', 'Last fetch': 'fetched' }, 'name');
+        const where = { ...(platform.value && { platform: platform.value }), ...(q && { OR: [{ name: like(q) }, { identifier: like(q) }] }) };
+        const order = { name: { name: sort.dir }, platform: { platform: sort.dir }, jobs: { lastJobCount: sort.dir }, fetched: { lastFetchedAt: { sort: sort.dir, nulls: 'last' as const } } }[sort.key]!;
+        const companies = await this.prisma.atsCompany.findMany({ where, orderBy: [order, { id: 'asc' }], ...this.slice(req) });
         await this.table(
             req,
             res,
@@ -194,38 +247,82 @@ export class AdminController {
             companies.map((c) => ({
                 id: c.id,
                 cells: [c.name, c.platform, c.identifier, c.enabled ? 'yes' : 'no', c.lastJobCount, when(c.lastFetchedAt), c.lastError?.slice(0, 200) ?? null],
-                actions: [post(c.enabled ? 'Disable' : 'Enable', `/admin/companies/${c.id}/toggle`)],
+                actions: [post(c.enabled ? 'Disable' : 'Enable', `/admin/companies/${c.id}/toggle`), { label: 'Delete', method: 'delete', url: `/admin/companies/${c.id}`, confirm: true }],
+                edit: { platform: c.platform, identifier: c.identifier, name: c.name, website_url: c.websiteUrl ?? '' },
             })),
-            await this.prisma.atsCompany.count(),
-            { platforms: PLATFORMS },
+            await this.prisma.atsCompany.count({ where }),
+            { filters: { q, selects: [platform] }, sort, platforms: PLATFORMS },
         );
     }
 
-    /** Adds a company, or renames the one with the same platform and identifier. */
-    @Post('companies')
-    async saveCompany(@Body() body: unknown, @Req() req: Request, @Res() res: Response) {
+    /** The company form, or null with its errors already answered. */
+    private async companyForm(body: unknown, req: Request, res: Response) {
         const form = reader(body, resolveLocale(req));
         const platform = form.choice('platform', PLATFORMS, true);
         // It goes into the address of the board's API.
         const identifier = form.string('identifier', 120, { required: true, pattern: /^(?!\.+$)[A-Za-z0-9._-]+$/ });
         const name = form.string('name', 255, { required: true });
         const websiteUrl = form.string('website_url', 255, { pattern: /^https?:\/\/\S+$/i });
-        if (!platform || !identifier || !name || Object.keys(form.errors).length) return invalid(this.inertia, req, res, form.errors);
-        await this.prisma.atsCompany.upsert({ where: { platform_identifier: { platform, identifier } }, create: { platform, identifier, name, websiteUrl }, update: { name, websiteUrl } });
-        return this.inertia.redirectBack(req, res, { flash: toast(req, 'profile.saved') });
+        if (!platform || !identifier || !name || Object.keys(form.errors).length) {
+            await invalid(this.inertia, req, res, form.errors);
+            return null;
+        }
+        return { platform, identifier, name, websiteUrl };
+    }
+
+    /** Adds a company, or renames the one with the same platform and identifier. */
+    @Post('companies')
+    async saveCompany(@Body() body: unknown, @Req() req: Request, @Res() res: Response) {
+        const data = await this.companyForm(body, req, res);
+        if (!data) return;
+        const { platform, identifier, name, websiteUrl } = data;
+        await this.prisma.atsCompany.upsert({ where: { platform_identifier: { platform, identifier } }, create: data, update: { name, websiteUrl } });
+        return this.inertia.redirectBack(req, res, { flash: COMPANY_SAVED });
+    }
+
+    private async company(raw: string) {
+        const company = await this.prisma.atsCompany.findUnique({ where: { id: idOf(raw) } });
+        if (!company) throw new NotFoundException();
+        return company;
+    }
+
+    @Post('companies/:company')
+    async updateCompany(@Param('company') raw: string, @Body() body: unknown, @Req() req: Request, @Res() res: Response) {
+        const company = await this.company(raw);
+        const data = await this.companyForm(body, req, res);
+        if (!data) return;
+        const other = await this.prisma.atsCompany.findUnique({ where: { platform_identifier: { platform: data.platform, identifier: data.identifier } }, select: { id: true } });
+        if (other && other.id !== company.id) return invalid(this.inertia, req, res, { identifier: 'Another company already uses this identifier on that platform.' });
+        await this.prisma.atsCompany.update({ where: { id: company.id }, data });
+        return this.inertia.redirectBack(req, res, { flash: COMPANY_SAVED });
+    }
+
+    @Delete('companies/:company')
+    async deleteCompany(@Param('company') raw: string, @Req() req: Request, @Res() res: Response) {
+        await this.prisma.atsCompany.delete({ where: { id: (await this.company(raw)).id } });
+        return this.inertia.redirectBack(req, res);
     }
 
     @Post('companies/:company/toggle')
     async toggleCompany(@Param('company') raw: string, @Req() req: Request, @Res() res: Response) {
-        const company = await this.prisma.atsCompany.findUnique({ where: { id: idOf(raw) } });
-        if (!company) throw new NotFoundException();
+        const company = await this.company(raw);
         await this.prisma.atsCompany.update({ where: { id: company.id }, data: { enabled: !company.enabled } });
         return this.inertia.redirectBack(req, res);
     }
 
     @Get('runs')
     async runs(@Req() req: Request, @Res() res: Response) {
-        const runs = await this.prisma.ingestionRun.findMany({ orderBy: [{ startedAt: 'desc' }, { id: 'desc' }], include: { source: true }, ...this.slice(req) });
+        const sources = await this.prisma.source.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } });
+        const source = select(
+            req,
+            'source',
+            'Source',
+            sources.map((s) => [String(s.id), s.name]),
+        );
+        const status = select(req, 'status', 'Status', RUN_STATUSES);
+        const sort = sorting(req, { Started: 'started' }, '-started');
+        const where = { ...(source.value && { sourceId: Number(source.value) }), ...(status.value && { status: status.value }) };
+        const runs = await this.prisma.ingestionRun.findMany({ where, orderBy: [{ startedAt: sort.dir }, { id: 'desc' }], include: { source: true }, ...this.slice(req) });
         await this.table(
             req,
             res,
@@ -248,15 +345,25 @@ export class AdminController {
                 ],
                 actions: [],
             })),
-            await this.prisma.ingestionRun.count(),
+            await this.prisma.ingestionRun.count({ where }),
+            { filters: { q: null, selects: [source, status] }, sort },
         );
     }
 
     @Get('users')
     async users(@Query('q') rawQ: unknown, @Req() req: Request, @Res() res: Response) {
         const q = text(rawQ);
-        const where = q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { email: { contains: q, mode: 'insensitive' as const } }] } : {};
-        const users = await this.prisma.user.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, name: true, email: true, emailVerifiedAt: true, isAdmin: true, lastActiveAt: true, createdAt: true }, ...this.slice(req) });
+        const admins = select(req, 'admin', 'Admin', YES_NO);
+        const verified = select(req, 'verified', 'Verified', YES_NO);
+        const sort = sorting(req, { 'Last active': 'active', Created: 'created' }, '-created');
+        const where = { ...(admins.value && { isAdmin: admins.value === 'yes' }), ...(verified.value && { emailVerifiedAt: verified.value === 'yes' ? { not: null } : null }), ...(q && { OR: [{ name: like(q) }, { email: like(q) }] }) };
+        const order = sort.key === 'active' ? { lastActiveAt: { sort: sort.dir, nulls: 'last' as const } } : { createdAt: sort.dir };
+        const users = await this.prisma.user.findMany({
+            where,
+            orderBy: [order, { id: 'desc' }],
+            select: { id: true, name: true, email: true, emailVerifiedAt: true, isAdmin: true, lastActiveAt: true, createdAt: true },
+            ...this.slice(req),
+        });
         await this.table(
             req,
             res,
@@ -269,7 +376,7 @@ export class AdminController {
                 actions: u.id === req.user!.id ? [] : [post(u.isAdmin ? 'Remove admin' : 'Make admin', `/admin/users/${u.id}/admin`, true), { label: 'Delete account', method: 'delete', url: `/admin/users/${u.id}`, confirm: true }],
             })),
             await this.prisma.user.count({ where }),
-            { filters: { q } },
+            { filters: { q, selects: [admins, verified] }, sort },
         );
     }
 

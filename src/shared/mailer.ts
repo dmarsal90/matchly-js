@@ -40,7 +40,10 @@ export class HttpMailer extends Mailer {
         if (RESEND_API_KEY) return post('https://api.resend.com/emails', { from, to, subject, text, headers }, { Authorization: `Bearer ${RESEND_API_KEY}` });
         // No custom headers: Brevo takes no standard ones (it adds its own unsubscribe), and the link is in the text.
         if (BREVO_API_KEY) return post('https://api.brevo.com/v3/smtp/email', { sender: sender(from), to: [{ email: to }], subject, textContent: text, htmlContent: asHtml(text) }, { 'api-key': BREVO_API_KEY });
-        if (MAILPIT_URL) return post(`${MAILPIT_URL}/api/v1/send`, { From: { Email: from }, To: [{ Email: to }], Subject: subject, Text: text, Headers: headers });
+        if (MAILPIT_URL) {
+            const { name, email } = sender(from);
+            return post(`${MAILPIT_URL}/api/v1/send`, { From: { Email: email, Name: name }, To: [{ Email: to }], Subject: subject, Text: text, Headers: headers });
+        }
         // The message carries a sign-in link, so it is never written to a production log.
         if (NODE_ENV === 'production') throw new Error('No hay proveedor de correo (RESEND_API_KEY o BREVO_API_KEY)');
         console.log(`[correo] ${to}: ${subject}\n${text}`);
