@@ -30,6 +30,13 @@ export async function browser(app: NestExpressApplication) {
     return {
         cookie: (name: string) => cookies.get(name),
         get: async (path: string) => keep(await agent.get(path).set(visit)),
+        /** A file, as bytes. */
+        download: async (path: string) =>
+            agent.get(path).set(visit).buffer().parse((res, done) => {
+                const chunks: Buffer[] = [];
+                res.on('data', (chunk: Buffer) => chunks.push(chunk));
+                res.on('end', () => done(null, Buffer.concat(chunks)));
+            }),
         upload: async (path: string, fields: Record<string, string>, content: Buffer, filename: string, headers: Record<string, string> = {}) => {
             const req = agent.post(path).set({ ...visit, ...headers }).set('Referer', '/profile').set('X-XSRF-TOKEN', cookies.get('XSRF-TOKEN') ?? '');
             for (const [name, value] of Object.entries(fields)) req.field(name, value);
