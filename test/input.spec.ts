@@ -42,6 +42,14 @@ describe('entradas que no salen de ningún formulario', () => {
         expect((await web.send('post', '/insights/share', { days: { toString: 1 } })).status).toBe(303);
     });
 
+    it('recuerda el idioma en que se vio el registro, para los correos', async () => {
+        const email = `fr-${randomUUID()}@entrada.invalid`;
+        const web = await browser(app);
+        await web.get('/register');
+        await web.send('post', '/register', { name: 'Ana', email, password, password_confirmation: password }, '/register', { 'Accept-Language': 'fr-FR' });
+        expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({ locale: 'fr' });
+    });
+
     it('dos registros a la vez con el mismo correo no fallan', async () => {
         const email = `dos-${randomUUID()}@entrada.invalid`;
         const visitors = await Promise.all([1, 2, 3].map(async () => {

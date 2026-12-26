@@ -77,7 +77,7 @@ export class OAuthController {
             if (!identity.email) return fail('oauth.email_required');
             // Without a confirmed address, anyone could claim someone else's account.
             if (!identity.verified) return fail('oauth.email_unverified');
-            user = await this.adopt(identity.email, identity.name || identity.nickname || identity.email);
+            user = await this.adopt(identity.email, identity.name || identity.nickname || identity.email, resolveLocale(req));
             await this.store(chosen, user.id, identity);
         }
 
@@ -89,9 +89,9 @@ export class OAuthController {
     }
 
     /** The account for a provider-confirmed address, creating it if needed. */
-    private async adopt(email: string, name: string): Promise<User> {
+    private async adopt(email: string, name: string, locale: string): Promise<User> {
         const user = await this.prisma.user.findUnique({ where: { email } });
-        if (!user) return this.prisma.user.create({ data: { name, email, emailVerifiedAt: new Date() } });
+        if (!user) return this.prisma.user.create({ data: { name, email, locale, emailVerifiedAt: new Date() } });
         if (user.emailVerifiedAt) return user;
         return claim(this.prisma, user.id, null);
     }

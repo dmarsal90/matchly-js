@@ -42,7 +42,7 @@ export async function browser(app: NestExpressApplication) {
             for (const [name, value] of Object.entries(fields)) req.field(name, value);
             return keep(await req.attach('file', content, filename));
         },
-        send: async (method: 'post' | 'put' | 'patch' | 'delete', path: string, body: object = {}, referer = path) =>
-            keep(await agent[method](path).set(visit).set('Referer', referer).set('X-XSRF-TOKEN', cookies.get('XSRF-TOKEN') ?? '').send(body)),
+        send: async (method: 'post' | 'put' | 'patch' | 'delete', path: string, body: object = {}, referer = path, headers: Record<string, string> = {}) =>
+            keep(await agent[method](path).set({ ...visit, ...headers }).set('Referer', referer).set('X-XSRF-TOKEN', cookies.get('XSRF-TOKEN') ?? '').send(body)),
     };
 }

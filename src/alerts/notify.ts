@@ -12,7 +12,7 @@ export interface Delivery {
     prisma: PrismaService;
     mailer: Mailer;
 }
-export const localeOf = (user: User): Locale => locales.find((l) => l === (user.locale ?? process.env.APP_LOCALE)) ?? 'en';
+export const localeOf = (user: User): Locale => locales.find((l) => l === (user.locale ?? process.env.APP_LOCALE)) ?? 'es';
 export const appUrl = (path: string) => `${(process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '')}${path}`;
 export const jobUrl = (job: { id: number; title: string; company: string }) => appUrl(`/jobs/${job.id}/${slug(job.title, job.company)}`);
 export const longDate = (locale: Locale, date: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(date);
