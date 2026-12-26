@@ -126,5 +126,13 @@ test('ajustes, doble factor y llave de acceso', async ({ page, context }) => {
     await page.getByRole('button', { name: 'Quitar' }).first().click();
     await page.getByRole('dialog').getByRole('button', { name: 'Quitar llave de acceso' }).click();
     await expect(page.getByText('Aún no tienes llaves de acceso')).toBeVisible();
+
+    // A translation asked for while the page's module loads leaves the whole app showing raw keys, in English only:
+    // it matches the translator's default, so the file is never fetched. Same session: no extra sign-in to be limited.
+    const english = await context.browser()!.newContext({ locale: 'en-US', storageState: await context.storageState() });
+    const direct = await english.newPage();
+    await direct.goto(new URL('/settings/security', page.url()).href);
+    await expect(direct.locator('main')).toContainText('Current password');
+    await english.close();
     expect(errors).toEqual([]);
 });
