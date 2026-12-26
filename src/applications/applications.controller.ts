@@ -130,7 +130,7 @@ export class ApplicationsController {
     async deadline(@Param('application') raw: string, @Body() body: unknown, @Req() req: Request, @Res() res: Response) {
         const application = await this.own(raw, req.user!.id);
         const form = reader(body, resolveLocale(req));
-        const day = form.string('deadline', 10, { pattern: /^\d{4}-\d{2}-\d{2}$/ });
+        const day = form.string('deadline', 10, { pattern: /^(?!0000)\d{4}-\d{2}-\d{2}$/ });
         const date = day ? new Date(`${day}T00:00:00Z`) : null;
         // "2026-02-30" parses into March.
         if (date && (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day)) form.fail('deadline', 'date');

@@ -15,6 +15,7 @@ import { CSRF, type Csrf } from './csrf.js';
 import { type Body as Form, required, text, throttled } from './forms.js';
 import { Guest, PasswordConfirmed, SignedIn, Verified } from './guards.js';
 import { signIn, takeIntended } from './session.js';
+import { idOf } from '../applications/request.js';
 
 // The relying party is the site's own address, so APP_URL has to be the public one.
 const site = () => new URL(process.env.APP_URL!);
@@ -80,7 +81,7 @@ export class PasskeyController {
     @UseGuards(SignedIn, Verified, PasswordConfirmed)
     async destroy(@Param('passkey') id: string, @Req() req: Request, @Res() res: Response) {
         // Scoped to the owner: someone else's id deletes nothing.
-        await this.prisma.passkey.deleteMany({ where: { id: Number(id) || 0, userId: req.user!.id } });
+        await this.prisma.passkey.deleteMany({ where: { id: idOf(id), userId: req.user!.id } });
         return this.inertia.redirectBack(req, res);
     }
 

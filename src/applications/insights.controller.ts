@@ -87,8 +87,9 @@ export class InsightsController {
         const userId = req.user!.id;
         if (await limited(this.inertia, req, res, `share|${userId}`, 10, 60_000)) return;
         const locale = resolveLocale(req);
-        // The page sends a number.
-        const form = reader({ days: String((body as { days?: unknown } | undefined)?.days ?? '') }, locale);
+        // The page sends a number; anything else is no choice at all.
+        const sent = (body as { days?: unknown } | undefined)?.days;
+        const form = reader({ days: typeof sent === 'number' || typeof sent === 'string' ? String(sent) : '' }, locale);
         const days = form.choice('days', LIFETIMES, true);
         if (Object.keys(form.errors).length || !days) return invalid(this.inertia, req, res, form.errors);
         const token = Array.from({ length: 48 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');

@@ -108,7 +108,12 @@ export class AuthController {
         if (passwordError) errors.password = passwordError;
         if (Object.keys(errors).length) return invalid(this.inertia, req, res, errors);
 
-        const user = await this.prisma.user.create({ data: { name, email: address, password: await hashPassword(body!.password as string), locale: req.session.locale } });
+        const user = await this.prisma.user.create({ data: { name, email: address, password: await hashPassword(body!.password as string), locale: req.session.locale } }).catch((error: { code?: string }) => {
+            // Sent twice at once: both passed the check above.
+            if (error.code !== 'P2002') throw error;
+            return null;
+        });
+        if (!user) return invalid(this.inertia, req, res, { email: trans(locale, 'validation.unique', { attribute: 'email' }) });
         await signIn(req, user, false);
         this.csrf.issue(req, res);
         // The account exists either way; the next screen can send the message again.
