@@ -9,9 +9,8 @@ type Props = {
     title?: string;
 };
 
-const props = withDefaults(defineProps<Props>(), {
-    title: trans('common.error_title'),
-});
+// No default here: it would be translated while the module loads, before the translator exists.
+const props = defineProps<Props>();
 
 const uniqueErrors = computed(() => Array.from(new Set(props.errors)));
 </script>
@@ -19,7 +18,7 @@ const uniqueErrors = computed(() => Array.from(new Set(props.errors)));
 <template>
     <Alert variant="destructive">
         <AlertCircle class="size-4" />
-        <AlertTitle>{{ title }}</AlertTitle>
+        <AlertTitle>{{ title ?? trans('common.error_title') }}</AlertTitle>
         <AlertDescription>
             <ul class="list-inside list-disc text-sm">
                 <li v-for="(error, index) in uniqueErrors" :key="index">
