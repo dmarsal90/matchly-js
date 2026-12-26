@@ -22,6 +22,6 @@ export async function receive(prisma: PrismaService, req: Request, res: Response
     const error = await new Promise<unknown>((done) => upload(req, res, done));
     const alive = await stillSignedIn(prisma, req, userId, version);
     const rule = error ? ((error as { code?: string }).code === 'LIMIT_FILE_SIZE' ? 'validation.max.file' : 'validation.uploaded') : req.file ? null : 'validation.required';
-    const consent = ['1', 'true', 'on', 'yes'].includes(String(req.body?.consent));
+    const consent = ['1', 'true', 'on', 'yes'].includes(req.body?.consent as string);
     return { gone: !alive, rule, consent, version, file: req.file };
 }

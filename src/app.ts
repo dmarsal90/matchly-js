@@ -14,6 +14,7 @@ import { CSRF, type Csrf } from './identity/csrf.js';
 import { loadUser } from './identity/session.js';
 import { recalculate } from './matching/matches.js';
 import { PrismaService } from './shared/prisma.service.js';
+import { refuseUnreadable } from './shared/unreadable.js';
 
 export async function createApp(env: Env): Promise<NestExpressApplication> {
     const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] });
@@ -44,6 +45,7 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
     // Read the body first: otherwise a slowly sent request acts later on a user loaded long before.
     app.useBodyParser('json');
     app.useBodyParser('urlencoded', { extended: true });
+    app.use(refuseUnreadable);
     // The copied views post their forms the Laravel way: POST with the real verb in ?_method.
     app.use((req: Request, _res: Response, next: NextFunction) => {
         const verb = req.method === 'POST' ? String(req.query._method ?? '').toUpperCase() : '';

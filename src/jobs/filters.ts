@@ -40,7 +40,8 @@ const oneOf = (values: readonly string[], value: string) => (values.includes(val
 
 function date(value: string): string | null {
     const parsed = new Date(`${value}T00:00:00Z`);
-    return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value) ? value : null;
+    // PostgreSQL has no year 0.
+    return /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value) ? value : null;
 }
 
 /** Turns a query string into filters; whatever does not fit is ignored, never an error. */
