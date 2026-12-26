@@ -107,6 +107,8 @@ describe('IA', () => {
         expect(data.positions.map((p: { title: string }) => p.title)).toEqual(['PHP developer']);
         expect(data.certifications).toEqual([]);
         expect(data.skills.map((s: { skill: string }) => s.skill).sort()).toEqual(['laravel', 'php']);
+        // Nothing from a CV is labelled as listed on LinkedIn.
+        expect(data.skills.every((s: { evidence: object }) => !('listed' in s.evidence))).toBe(true);
         expect(data.ai).toEqual({ provider: 'anthropic', model: 'claude-haiku-5-5' });
         expect((await prisma.aiUsage.findFirstOrThrow({ where: { userId: user.id } })).costUsd.toNumber()).toBeCloseTo(0.0002, 6);
         expect((await web.get('/settings/ai')).body.props.usage).toMatchObject({ calls: 1, own_key_cost_usd: 0.0002, budget_used_usd: 0, by_task: { structure_cv: 1 } });

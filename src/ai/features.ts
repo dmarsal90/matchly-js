@@ -35,7 +35,7 @@ export async function structureCv(prisma: PrismaService, userId: number, cv: { i
     const listed = new Map([...mentions.keys()].map((slug) => [slug, skillLabel(slug)]));
     const nullable = (value: unknown) => (source.contains(value) ? value : null);
     const faithful = (value: unknown) => (typeof value === 'string' && source.overlap(value) >= 0.8 ? value : null);
-    const withCounts = (skills: ReturnType<typeof skillsFrom>) => skills.map((s) => ({ ...s, evidence: { ...s.evidence, mentions: mentions.get(s.skill) ?? (listed.has(s.skill) ? 1 : 0) } }));
+    const withCounts = (skills: ReturnType<typeof skillsFrom>) => skills.map((s) => ({ ...s, evidence: { positions: s.evidence.positions, mentions: mentions.get(s.skill) ?? (listed.has(s.skill) ? 1 : 0) } }));
 
     let answer;
     try {
